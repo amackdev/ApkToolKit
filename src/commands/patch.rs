@@ -1,7 +1,9 @@
 //! `ApkToolKit patch` — patch a method and rebuild.
 
-use crate::pipeline::patch_flow;
+use crate::apk::Apk;
 use crate::error::Result;
+use std::io::Write;
+use crate::smali::Smali;
 use std::io::Read;
 
 pub fn run(
@@ -40,20 +42,34 @@ pub fn run(
     // Determine if we should restore signatures
     let sig_dir_arg = if no_sign { None } else { sig_dir };
 
-    let result = patch_flow::run(input, output, class, method, &new_body, sig_dir_arg)?;
+    let mut apk = Apk::open(input)?;
+    let mut smali = Smali::export(&mut apk, class)?;
+    smali.patch_method(method, &new_body)?;
+    smali.inject_into(&mut apk, class)?;
+    let _edits = apk.edits()?;
 
-    if result.signatures_restored {
-        println!(
-            "Patched {}#{} and restored signatures.",
-            result.class_patched, result.method_patched
-        );
-    } else {
-        println!(
-            "Patched {}#{} (unsigned, no signatures).",
-            result.class_patched, result.method_patched
-        );
+    let temp_output = format!("{output}.tmp");
+    {
+        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
+        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
+        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
     }
-    println!("Output: {}", result.output_path);
+
+    let signatures_restored = if let Some(dir) = sig_dir_arg {
+        crate::signature::restore_signatures(&temp_output, dir, output)?;
+        let _ = std::fs::remove_file(&temp_output);
+        true
+    } else {
+        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
+        false
+    };
+
+    if signatures_restored {
+        println!("Patched {}#{} and restored signatures.", class, method);
+    } else {
+        println!("Patched {}#{} (unsigned, no signatures).", class, method);
+    }
+    println!("Output: {}", output);
 
     Ok(())
 }

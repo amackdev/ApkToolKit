@@ -1,7 +1,9 @@
 //! `ApkToolKit replace-text` — scoped sed replacement inside a method body.
 
-use crate::pipeline::patch_flow;
+use crate::apk::Apk;
 use crate::error::Result;
+use std::io::Write;
+use crate::smali::Smali;
 
 pub fn run(
     input: &str,
@@ -15,13 +17,33 @@ pub fn run(
 ) -> Result<()> {
     let sig_dir = if no_sign { None } else { sig_dir };
 
-    let result = patch_flow::replace_text(input, output, class, method, old, new, sig_dir)?;
+    let mut apk = Apk::open(input)?;
+    let mut smali = Smali::export(&mut apk, class)?;
+    smali.replace_text(method, old, new)?;
+    smali.inject_into(&mut apk, class)?;
+    let _edits = apk.edits()?;
+
+    let temp_output = format!("{output}.tmp");
+    {
+        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
+        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
+        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
+    }
+
+    let _signatures_restored = if let Some(dir) = sig_dir {
+        crate::signature::restore_signatures(&temp_output, dir, output)?;
+        let _ = std::fs::remove_file(&temp_output);
+        true
+    } else {
+        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
+        false
+    };
 
     println!(
         "Replaced text in {}#{} (unsigned, no signatures).",
-        result.class_patched, result.method_patched
+        class, method
     );
-    println!("Output: {}", result.output_path);
+    println!("Output: {}", output);
 
     Ok(())
 }

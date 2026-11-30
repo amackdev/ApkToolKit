@@ -1,10 +1,8 @@
 //! `ApkToolKit put-resource-all` — put all resources from a directory back into an APK/JAR.
 //!
 //! Does a single APK rebuild for all resources (efficient for bulk operations).
-//!
-//! Example: `ApkToolKit put-resource-all SystemUI.apk ./extracted/`
-//! puts all files under ./extracted/ back into SystemUI.apk preserving paths.
 
+use crate::apk::Apk;
 use crate::error::Result;
 use std::fs;
 use std::io::Write;
@@ -25,10 +23,7 @@ pub fn run(
         )));
     }
 
-    let mut file = std::fs::File::open(input)
-        .map_err(|e| crate::error::Error::Io(e))?;
-    let mut apk = apkscope_core::apk::Apk::new(&mut file)
-        .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
+    let mut apk = Apk::open(input)?;
 
     // Collect all files from input_dir recursively
     let mut sources: Vec<(String, Vec<u8>)> = Vec::new();
@@ -51,22 +46,17 @@ pub fn run(
         eprintln!("put-resource-all: put {entry_path}");
     }
 
-    let _edits = apk.edits().map_err(|e| {
-        crate::error::Error::Other(format!("Failed to write APK edits: {e}"))
-    })?;
+    let _edits = apk.edits()?;
 
     let temp_output = format!("{output}.tmp");
     {
-        let mut out_file = std::fs::File::create(&temp_output)
-            .map_err(|e| crate::error::Error::Io(e))?;
-        let _bytes_written = apk.rebuild(&mut out_file).map_err(|e| {
-            crate::error::Error::Rebuild(e.to_string())
-        })?;
+        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
+        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
         out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
     }
 
     if let Some(dir) = sig_dir {
-        crate::core::signature_handler::restore_signatures(&temp_output, dir, output)?;
+        crate::signature::restore_signatures(&temp_output, dir, output)?;
         let _ = std::fs::remove_file(&temp_output);
     } else {
         std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;

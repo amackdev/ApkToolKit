@@ -1,32 +1,22 @@
-//! `ApkToolKit extract-resource-all` — extract all resources matching a pattern
-//! from an APK/JAR into a directory.
+//! `ApkToolKit extract-resource-all` — extract all resources matching a pattern.
 //!
 //! Uses apkscope-core's resource decoding, so binary XML under `res/`
 //! and values from `resources.arsc` are decoded to human-readable text XML.
-//!
-//! Example: `ApkToolKit extract-resource-all SystemUI.apk bools ./out/`
-//! extracts `res/values/bools.xml`, `res/values-night/bools.xml`, etc.
-//! as decoded text XML (not raw binary XML bytes).
 
+use crate::apk::Apk;
 use crate::error::Result;
 use std::fs;
 use std::io::Write;
 use std::path::Path;
 
 pub fn run(input: &str, pattern: &str, output_dir: &str) -> Result<()> {
-    let mut file = std::fs::File::open(input)
-        .map_err(|e| crate::error::Error::Io(e))?;
-    let mut apk = apkscope_core::apk::Apk::new(&mut file)
-        .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
+    let mut apk = Apk::open(input)?;
 
-    let paths = apk
-        .files()
-        .map_err(|e| crate::error::Error::Other(format!("Failed to list APK files: {e}")))?;
+    let paths = apk.files().map_err(|e| {
+        crate::error::Error::Other(format!("Failed to list APK files: {e}"))
+    })?;
 
-    let matches: Vec<String> = paths
-        .into_iter()
-        .filter(|path| path.contains(pattern))
-        .collect();
+    let matches: Vec<String> = paths.into_iter().filter(|path| path.contains(pattern)).collect();
 
     if matches.is_empty() {
         eprintln!(

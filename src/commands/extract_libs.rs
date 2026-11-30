@@ -1,11 +1,12 @@
 //! `ApkToolKit extract-libs` — extract native libraries (.so) from an APK/JAR.
 //! Maps arch directories: arm64-v8a→arm64, armeabi-v7a→arm, x86_64→x64, x86→x86.
 
+use crate::apk::Apk;
 use crate::error::Result;
 use std::fs;
 use std::path::Path;
 
-/// Map a DEX/native arch directory name to the short form used by the porting tool.
+/// Map a native arch directory name to the short form used by the porting tool.
 fn arch_dir(name: &str) -> Option<&'static str> {
     match name {
         "arm64-v8a" => Some("arm64"),
@@ -17,14 +18,11 @@ fn arch_dir(name: &str) -> Option<&'static str> {
 }
 
 pub fn run(input: &str, output_dir: &str) -> Result<()> {
-    let file = fs::File::open(input).map_err(|e| crate::error::Error::Io(e))?;
-    let mut apk = apkscope_core::apk::Apk::new(file)
-        .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
-
-    fs::create_dir_all(output_dir).map_err(|e| crate::error::Error::Io(e))?;
+    let mut apk = Apk::open(input)?;
 
     // Collect native library entry names first (avoids borrow conflict with apk.read).
     let lib_entries: Vec<String> = apk
+        .inner()
         .zip
         .file_names()
         .flatten()
@@ -32,6 +30,8 @@ pub fn run(input: &str, output_dir: &str) -> Result<()> {
         .filter(|n| n.starts_with("lib/") && n.ends_with(".so"))
         .filter(|n| n.split('/').count() == 3)
         .collect();
+
+    fs::create_dir_all(output_dir).map_err(|e| crate::error::Error::Io(e))?;
 
     let mut count = 0u64;
     for name in lib_entries {

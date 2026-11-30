@@ -113,14 +113,6 @@ pub enum Commands {
         apk: String,
     },
 
-    /// Launch the GUI viewer.
-    #[cfg(feature = "gui")]
-    #[command(name = "gui")]
-    Gui {
-        /// APK file to open at start.
-        apk: Option<String>,
-    },
-
     /// Patch multiple methods at once (multi-smali editing).
     #[command(name = "multi-patch")]
     MultiPatch {
@@ -660,5 +652,4 @@ pub fn print_usage() {
     println!("  discover-method  Find which class contains a method");
     println!("  extract-sig    Extract META-INF signatures");
     println!("  sig-info       Show signature info");
-    println!("  gui            Launch the GUI viewer");
 }

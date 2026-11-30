@@ -1,17 +1,17 @@
 //! `ApkToolKit open` — inspect an APK.
 
-use crate::core::apk_reader;
-use crate::core::meta_inf_handler;
-use crate::pipeline::patch_flow;
+use crate::apk::Apk;
 use crate::error::Result;
+use crate::signature;
+use crate::smali;
 
 pub fn run(apk: &str) -> Result<()> {
-    let package = apk_reader::get_package_name(apk)
-        .unwrap_or_else(|_| "unknown".to_string());
+    let mut apk_handle = Apk::open(apk)?;
+    let package = apk_handle.package_name().unwrap_or_else(|_| "unknown".to_string());
 
-    let classes = patch_flow::list_classes(apk)?;
+    let classes = smali::list_classes(apk)?;
 
-    let meta_info = meta_inf_handler::inspect_meta_inf(apk)?;
+    let meta_info = signature::inspect_meta_inf(apk)?;
 
     println!("=== APK Inspection ===");
     println!("File: {apk}");
@@ -21,7 +21,7 @@ pub fn run(apk: &str) -> Result<()> {
         println!("  - {class}");
     }
     println!();
-    println!("{}", meta_inf_handler::format_meta_inf_info(&meta_info));
+    println!("{}", signature::format_meta_inf_info(&meta_info));
 
     Ok(())
 }

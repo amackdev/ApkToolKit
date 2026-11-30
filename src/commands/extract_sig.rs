@@ -1,10 +1,10 @@
 //! `ApkToolKit extract-sig` — extract META-INF signatures.
 
-use crate::core::signature_handler;
 use crate::error::Result;
+use crate::signature;
 
 pub fn run(apk: &str, output_dir: &str) -> Result<()> {
-    let extracted = signature_handler::extract_signatures(apk, output_dir)?;
+    let extracted = signature::extract_signatures(apk, output_dir)?;
 
     println!("Extracted {} signature file(s) to {}", extracted.len(), output_dir);
     for name in &extracted {

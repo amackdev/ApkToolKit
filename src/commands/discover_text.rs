@@ -1,8 +1,8 @@
 //! `ApkToolKit discover-text` — find which classes contain a given text string.
 //! Searches raw DEX bytes without full smali parse — fast for large JARs.
 
+use crate::apk::Apk;
 use crate::error::Result;
-use std::fs::File;
 
 fn contains_slice(haystack: &[u8], needle: &[u8]) -> bool {
     if needle.is_empty() {
@@ -12,14 +12,8 @@ fn contains_slice(haystack: &[u8], needle: &[u8]) -> bool {
 }
 
 pub fn run(input: &str, text: &str) -> Result<()> {
-    let file = File::open(input)
-        .map_err(|e| crate::error::Error::Io(e))?;
-    let mut apk = apkscope_core::apk::Apk::new(file)
-        .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
-
-    let dex_entries = apk.dex().map_err(|e| {
-        crate::error::Error::Other(format!("Failed to read DEX: {e}"))
-    })?;
+    let mut apk = Apk::open(input)?;
+    let dex_entries = apk.dex()?;
 
     let mut found = Vec::new();
     for (_dex_name, dex_bytes) in &dex_entries {

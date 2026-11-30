@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build ApkToolKit for Linux
+# Build ApkToolKit for Linux (CLI only)
 
 set -e
 
@@ -9,6 +9,3 @@ cargo build --release
 echo ""
 echo "=== Build complete ==="
 echo "Binary: target/release/ApkToolKit"
-echo ""
-echo "To build with GUI:"
-echo "  cargo build --release --features gui"
