@@ -1,18 +1,45 @@
 # ApkToolKit
 
 Professional APK modding toolkit: extract, patch, rebuild, and sign APKs without full extraction.
-Built in Rust on top of [apkscope-core](https://github.com/suffixing/apkscope), providing native Windows/Linux binaries
-with optional GUI (egui) and CLI.
+Built in Rust on top of [apkscope-core](https://github.com/suffixing/apkscope), providing native
+Windows/Linux binaries with a CLI and a reusable library.
 
-## Features
+## Design
 
-- **No full extraction**: Open and patch APKs in place — only the classes you touch are parsed.
-- **Method-level smali patching**: View and edit individual smali methods without touching the rest of the class. Supports `--smali-file` (file or stdin) and `--smali-body` (inline).
-- **Bulk smali operations**: Extract all classes as smali files (`extract-smali-all`), inject a directory of smali files back (`inject-smali-all`), or add a single new smali class (`add-smali`).
-- **Signature preserve mode**: Extract original `META-INF/` signatures, patch the APK, then restore the original signature block (same workflow as APKEditor's `d -t sig` / `b -t sig`).
-- **Optional signing**: Sign with your own keystore (JKS/PKCS#12) or leave unsigned.
-- **CLI + GUI**: Native CLI for scripting, optional egui GUI for interactive work.
-- **Cross-platform**: Windows (x86_64/aarch64), Linux (glibc/musl), macOS.
+ApkToolKit is **library-first**. The `apktoolkit` library exposes the modding primitives as a
+public API, and the `ApkToolKit` binary is a thin CLI on top of it. There is no GUI.
+
+## Library (`apktoolkit`)
+
+The library is the stable surface. Key modules:
+
+- **`apk::Apk`** — an open APK/JAR handle for in-place editing: `open`, `classes`, `dex`,
+  `put_entry`/`read`, `files`/`file`/`put` (resources), `package_name`, `rebuild`. Edits live in
+  memory until `rebuild` writes them out — no full extraction required.
+- **`smali::Smali`** — method-granularity smali editing. Export a class from an APK, patch it,
+  inject it back:
+  - `Smali::export(&mut apk, class)` — round-trip a DEX class to smali text
+  - `patch_method`, `replace_text`, `insert_after`, `insert_before`, `remove_lines`,
+    `append_method`, `replace_text_all`, `extract_method`, `has_method`
+  - `inject_into` / `inject_into_dex` — write edited smali back into the APK
+  - `list_classes`, `assemble`, `export_class` helpers
+- **`signature`** — META-INF signature extract/restore and APK signing block (v2/v3) handling.
+
+Example:
+
+```rust,no_run
+use apktoolkit::{apk::Apk, smali::Smali, error::Result};
+
+fn patch(apk_path: &str, out: &str) -> Result<()> {
+    let mut apk = Apk::open(apk_path)?;
+    let mut smali = Smali::export(&mut apk, "com.android.systemui.StatusBar")?;
+    smali.patch_method("onCreate", "const/4 v0, 0x1\nreturn v0")?;
+    smali.inject_into(&mut apk, "com.android.systemui.StatusBar")?;
+    let mut out = std::fs::File::create(out)?;
+    apk.rebuild(&mut out)?;
+    Ok(())
+}
+```
 
 ## Install
 
@@ -22,11 +49,7 @@ cargo build --release
 # Binary: target/release/ApkToolKit
 ```
 
-With GUI:
-
-```bash
-cargo build --release --features gui
-```
+CLI-only. There is no GUI feature; `cargo build --release` builds the binary directly.
 
 ## CLI Usage
 
@@ -41,10 +64,10 @@ Shows package name, class count, and META-INF signature info.
 ### View a class or method as smali
 
 ```bash
-# View whole class
+# Whole class as smali
 ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --smali
 
-# View one method
+# One method as smali
 ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --smali
 ```
 
@@ -72,7 +95,6 @@ ApkToolKit extract-sig SystemUI.apk ./sig-backup/
 
 # 2. Dump and edit the method
 ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --smali > onCreate.smali
-# (edit onCreate.smali)
 
 # 3. Patch and restore original META-INF
 ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
@@ -81,8 +103,6 @@ ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
     --smali-file onCreate.smali \
     --sig-dir ./sig-backup/
 ```
-
-This produces `SystemUI_modded.apk` with your patched method and the original signature block restored — matching the APKEditor `d -t sig` / `b -t sig` workflow.
 
 ### Sign with your own key
 
@@ -96,109 +116,23 @@ ApkToolKit patch SystemUI.apk SystemUI_signed.apk \
 
 ## Smali Editing
 
-ApkToolKit works directly on smali (DEX bytecode in text form). You never need to fully decompile/recompile the APK — only the methods/classes you touch are rewritten.
+ApkToolKit works directly on smali (DEX bytecode in text form). You never need to fully
+decompile/recompile the APK — only the methods/classes you touch are rewritten.
 
-### View smali
+The smali editing lives in the `smali::Smali` library type, which the CLI commands use:
 
-View a whole class or a single method. Output format defaults to smali; use `--format java` for decompiled Java.
+- **view** — export a class or single method as smali
+- **patch** — replace one method's body (`--smali-file` or `--smali-body`)
+- **multi-patch** — patch several methods in a single rebuild pass
+- **replace-text** / **replace-text-class** / **replace-text-global** — scoped sed replacement
+- **insert-after** / **insert-before** — insert text at an anchor line
+- **remove-lines** — remove lines matching a pattern
+- **append-method** — append a new method to a class
+- **add-smali** / **add-smali-all** — add new smali classes as DEX entries
+- **extract-smali-class** / **extract-smali-all** — dump classes to smali files
+- **inject-smali-class** / **inject-smali-all** — inject edited smali back
 
-```bash
-# Whole class as smali
-ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --smali
-
-# One method as smali
-ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --smali
-
-# Dump a method to a file for editing
-ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --smali > onCreate.smali
-```
-
-### Patch a method from a smali file
-
-```bash
-# 1. Dump the method
-ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --smali > onCreate.smali
-
-# 2. Edit onCreate.smali (change smali instructions, registers, strings, etc.)
-
-# 3. Patch + rebuild (unsigned, META-INF stripped)
-ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
-    com.android.systemui.StatusBar \
-    onCreate \
-    --smali-file onCreate.smali \
-    --no-sign
-```
-
-You can also pipe a smali file from stdin:
-
-```bash
-cat onCreate.smali | ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
-    com.android.systemui.StatusBar \
-    onCreate \
-    --smali-file - \
-    --no-sign
-```
-
-### Patch a method with inline smali body
-
-Use `--smali-body` to pass the method body directly (without the `.method`/`.end method` wrapper lines):
-
-```bash
-ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
-    com.android.systemui.StatusBar \
-    onCreate \
-    --smali-body 'const/4 v0, 0x1\nreturn v0' \
-    --no-sign
-```
-
-### Patch multiple methods at once (multi-patch)
-
-`multi-patch` lets you change several methods in a single rebuild pass. Each patch spec is `Class#method=smali_file` or `Class#method=smali_body`.
-
-```bash
-ApkToolKit multi-patch SystemUI.apk SystemUI_modded.apk \
-    --patch com.android.systemui.StatusBar#onCreate=onCreate.smali \
-    --patch com.android.systemui.StatusBar#onResume=onResume.smali \
-    --patch_body com.android.systemui.StatusBar#onPause='const/4 v0, 0x0\nreturn v0' \
-    --no-sign
-```
-
-### Add / extract / inject whole smali classes
-
-Add a brand-new smali class as a DEX entry:
-
-```bash
-ApkToolKit add-smali SystemUI.apk SystemUI_modded.apk \
-    ./MyNewClass.smali \
-    --no-sign
-```
-
-Extract every class in an APK to individual `.smali` files:
-
-```bash
-ApkToolKit extract-smali-all SystemUI.apk ./smali_out/
-```
-
-Inject a directory of modified smali files back into an APK:
-
-```bash
-ApkToolKit inject-smali-all SystemUI.apk SystemUI_modded.apk \
-    ./smali_out/ \
-    --no-sign
-```
-
-Extract or inject a single class:
-
-```bash
-# Extract one class to a smali file
-ApkToolKit extract-smali-class SystemUI.apk com.android.systemui.StatusBar ./StatusBar.smali
-
-# Inject one modified smali class back
-ApkToolKit inject-smali-class SystemUI.apk SystemUI_modded.apk \
-    com.android.systemui.StatusBar \
-    ./StatusBar.smali \
-    --no-sign
-```
+See the CLI help (`ApkToolKit <command> --help`) for each command's options.
 
 ### Smali quick reference
 
@@ -212,13 +146,13 @@ ApkToolKit inject-smali-class SystemUI.apk SystemUI_modded.apk \
 - **Field access**: `sget`/`sput` (static), `iget`/`iput` (instance), `sget-object`/`iput-object`, etc.
 - **Method invocation**: `invoke-virtual`, `invoke-static`, `invoke-direct`, `invoke-super`, `invoke-interface`, `invoke-virtual/range`, etc.
 
-## GUI
+## Other commands
 
-```bash
-ApkToolKit gui SystemUI.apk
-```
-
-(Requires `--features gui` build.)
+- `extract-entry` / `put-entry` — single APK/JAR entry
+- `extract-resource` / `extract-resource-all` / `put-resource` / `put-resource-all` — resources (binary XML decoded to text)
+- `extract-libs` — native libraries (.so)
+- `discover-method` / `discover-text` — find classes/methods/text in DEX
+- `extract-sig` / `sig-info` — META-INF signatures
 
 ## Testing
 
@@ -229,48 +163,21 @@ Test APKs can be placed in the parent directory. `SystemUI.apk` is present at
 
 ```
 ApkToolKit/
-├── Cargo.toml            # Package manifest (name = "ApkToolKit")
+├── Cargo.toml            # Package manifest (lib "apktoolkit" + bin "ApkToolKit")
 ├── Cargo.lock
-├── build.sh              # Linux build script
-├── build.bat             # Windows build script
+├── build.sh              # Linux build script (CLI only)
+├── build.bat             # Windows build script (CLI only)
 ├── .gitignore
 ├── src/
-│   ├── main.rs           # Binary entry point (CLI dispatch)
+│   ├── lib.rs            # Library root: apk, cli, commands, error, signature, smali
+│   ├── main.rs           # Binary entry point (thin CLI dispatch)
 │   ├── cli.rs            # Clap CLI definition + print_version / print_usage
 │   ├── error.rs          # Error types
-│   ├── commands/         # Command handlers
-│   │   ├── mod.rs
-│   │   ├── open.rs           # ApkToolKit open — inspect an APK
-│   │   ├── view.rs           # ApkToolKit view — view class/method as smali/Java
-│   │   ├── patch.rs          # ApkToolKit patch — patch a method and rebuild
-│   │   ├── multi_patch.rs    # ApkToolKit multi-patch — patch multiple methods
-│   │   ├── append_method.rs  # ApkToolKit append-method — append a new method
-│   │   ├── add_smali.rs      # ApkToolKit add-smali — add a smali class as DEX entry
-│   │   ├── extract_smali_class.rs   # extract one class as smali
-│   │   ├── inject_smali_class.rs    # inject one modified smali class
-│   │   ├── extract_resource_all.rs  # extract all resources matching a pattern
-│   │   ├── put_resource_all.rs      # put all resources back into APK/JAR
-│   │   ├── extract_entry.rs / put_entry.rs  # single entry extract/put
-│   │   ├── extract_libs.rs          # extract native libraries (.so)
-│   │   ├── extract_sig.rs / sig_info.rs  # META-INF signature extract/info
-│   │   ├── replace_text.rs / replace_text_class.rs / replace_text_global.rs
-│   │   ├── replace_bytes_global.rs  # raw byte find/replace across DEX entries
-│   │   ├── discover_method.rs / discover_text.rs
-│   │   ├── insert_before.rs / insert_after.rs / remove_lines.rs
-│   │   └── gui.rs            # ApkToolKit gui — launch the GUI viewer
-│   ├── core/             # Core modding logic
-│   │   ├── mod.rs
-│   │   ├── apk_reader.rs       # APK/JAR reading (DEX, classes, entries)
-│   │   ├── smali_patcher.rs    # smali method patching logic
-│   │   ├── signature_handler.rs # signing / signature restore
-│   │   └── meta_inf_handler.rs  # META-INF block handling
-│   ├── pipeline/         # Patch pipeline orchestration
-│   │   ├── mod.rs
-│   │   └── patch_flow.rs
-│   ├── gui/              # egui GUI (feature-gated)
-│   │   ├── mod.rs
-│   │   └── app.rs
-└── apkscope-core/        # Sibling crate: DEX, smali, resources, rebuild, signing
+│   ├── apk/              # APK handle for in-place editing
+│   ├── smali/            # Built-in smali editing library (Smali + patcher)
+│   ├── signature.rs      # META-INF signature extract/restore
+│   └── commands/         # Command handlers (one file per CLI command)
+├── apkscope-core/        # Sibling crate: DEX, smali, resources, rebuild, signing
 ```
 
 ## License
