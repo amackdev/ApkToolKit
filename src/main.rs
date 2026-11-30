@@ -1,22 +1,13 @@
-//! ApkModder — Professional APK modding toolkit.
+//! Binary entry point for the ApkToolKit CLI.
 //!
-//! Open, patch, rebuild, and sign APKs without full extraction.
-//! Built on apkscope-core for DEX parsing, smali round-trip,
-//! resource editing, rebuild, and signing.
+//! Thin wrapper over the `apktoolkit` library: parses CLI arguments and
+//! dispatches to [`apktoolkit::commands::run`].
 
-#![recursion_limit = "256"]
 #![warn(clippy::all)]
 
-mod cli;
-mod commands;
-mod core;
-mod error;
-mod pipeline;
-
-#[cfg(feature = "gui")]
-mod gui;
-
-use clap::Parser;
+use apktoolkit::cli;
+use apktoolkit::commands;
+use clap::Parser as _;
 use std::process::ExitCode;
 
 /// Global allocator: mimalloc returns freed memory to the OS.
@@ -24,19 +15,19 @@ use std::process::ExitCode;
 static ALLOC: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
-    let cli = cli::Cli::parse();
+    let args = cli::Cli::parse();
 
-    if cli.version {
+    if args.version {
         cli::print_version();
         return ExitCode::SUCCESS;
     }
 
-    match cli.command {
+    match args.command {
         Some(cmd) => {
-            let global_opts = crate::cli::GlobalOpts {
-                json: cli.json,
-                quiet: cli.quiet,
-                output: cli.output.clone(),
+            let global_opts = cli::GlobalOpts {
+                json: args.json,
+                quiet: args.quiet,
+                output: args.output.clone(),
             };
             match commands::run(cmd, &global_opts) {
                 Ok(()) => ExitCode::SUCCESS,

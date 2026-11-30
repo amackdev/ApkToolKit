@@ -7,6 +7,14 @@ authors = ["ApkToolKit Contributors"]
 license = "Apache-2.0"
 repository = "https://github.com/amackdev/ApkToolKit"
 
+[lib]
+name = "apktoolkit"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ApkToolKit"
+path = "src/main.rs"
+
 [dependencies]
 # Reuse apkscope-core from the sibling crate
 apkscope-core = { path = "../apkscope/core" }
