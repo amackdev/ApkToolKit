@@ -530,17 +530,20 @@ pub enum Commands {
         no_sign: bool,
     },
 
-    /// Extract a resource file (e.g. res/values/bools.xml) from an APK/JAR.
+    /// Extract all resources matching a pattern from an APK/JAR.
+    /// Example: `extract-resource SystemUI.apk bools ./out/`
+    /// extracts res/values/bools.xml, res/values-night/bools.xml, etc.
     #[command(name = "extract-resource")]
     ExtractResource {
         /// Input APK or JAR file.
         input: String,
 
-        /// Resource path inside the APK (e.g. res/values/bools.xml).
-        resource: String,
+        /// Pattern to match in resource paths (e.g. "bools" matches
+        /// res/values/bools.xml, res/values-night/bools.xml, etc.).
+        pattern: String,
 
-        /// Output file path.
-        output: String,
+        /// Output directory for extracted resources.
+        output_dir: String,
     },
 
     /// Put/replace a resource file (e.g. res/values/bools.xml) in an APK/JAR.
@@ -599,22 +602,6 @@ pub enum Commands {
         /// Output directory for extracted libraries.
         output_dir: String,
     },
-
-    /// Extract all resources matching a pattern into a directory.
-    /// Example: `extract-resource-all SystemUI.apk bools ./out/`
-    /// extracts res/values/bools.xml, res/values-night/bools.xml, etc.
-    #[command(name = "extract-resource-all")]
-    ExtractResourceAll {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Pattern to match in resource paths (e.g. "bools" matches
-        /// res/values/bools.xml, res/values-night/bools.xml, etc.).
-        pattern: String,
-
-        /// Output directory for extracted resources.
-        output_dir: String,
-    },
 }
 
 pub fn print_version() {
@@ -645,8 +632,7 @@ pub fn print_usage() {
     println!("  inject-smali-all  Inject smali files from a directory back into APK/JAR");
     println!("  extract-smali-class  Extract one class as smali from APK/JAR");
     println!("  inject-smali-class  Inject one modified smali class back into APK/JAR");
-    println!("  extract-resource     Extract a resource file (e.g. res/values/bools.xml)");
-    println!("  extract-resource-all  Extract all resources matching a pattern to a directory");
+    println!("  extract-resource     Extract all resources matching a pattern to a directory");
     println!("  put-resource         Put/replace a resource file (e.g. res/values/bools.xml)");
     println!("  put-resource-all     Put all resources from a directory back into APK/JAR");
     println!("  discover-method  Find which class contains a method");

@@ -149,7 +149,7 @@ See the CLI help (`ApkToolKit <command> --help`) for each command's options.
 ## Other commands
 
 - `extract-entry` / `put-entry` — single APK/JAR entry
-- `extract-resource` / `extract-resource-all` / `put-resource` / `put-resource-all` — resources (binary XML decoded to text)
+- `extract-resource` / `put-resource` / `put-resource-all` — resources (binary XML decoded to text)
 - `extract-libs` — native libraries (.so)
 - `discover-method` / `discover-text` — find classes/methods/text in DEX
 - `extract-sig` / `sig-info` — META-INF signatures

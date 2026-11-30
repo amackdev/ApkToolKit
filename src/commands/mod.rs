@@ -8,7 +8,6 @@ mod discover_text;
 mod extract_entry;
 mod extract_libs;
 mod extract_resource;
-mod extract_resource_all;
 mod extract_sig;
 mod extract_smali_all;
 mod extract_smali_class;
@@ -290,14 +289,9 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
         }
         Commands::ExtractResource {
             input,
-            resource,
-            output,
-        } => extract_resource::run(&input, &resource, &output),
-        Commands::ExtractResourceAll {
-            input,
             pattern,
             output_dir,
-        } => extract_resource_all::run(&input, &pattern, &output_dir),
+        } => extract_resource::run(&input, &pattern, &output_dir),
         Commands::PutResource {
             input,
             output,
