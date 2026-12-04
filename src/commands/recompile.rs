@@ -10,6 +10,7 @@
 
 use crate::apk::Apk;
 use crate::error::Result;
+use crate::signature;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -40,9 +41,23 @@ pub fn run(
     sig_dir: Option<&str>,
     no_sign: bool,
 ) -> Result<()> {
-    let sig_dir = if no_sign { None } else { sig_dir };
     let in_dir = PathBuf::from(input_dir);
     let original_dir = in_dir.join("original");
+
+    // Resolve signature directory: explicit --sig-dir wins, otherwise
+    // auto-detect original/signatures/ from the decompile output.
+    // --no-sign skips signature restoration entirely (unsigned output).
+    let auto_sig_dir = original_dir.join("signatures");
+    let sig_dir: Option<String> = if no_sign {
+        None
+    } else if let Some(dir) = sig_dir {
+        Some(dir.to_string())
+    } else if auto_sig_dir.is_dir() {
+        Some(auto_sig_dir.to_string_lossy().to_string())
+    } else {
+        None
+    };
+    let sig_dir_ref: Option<&str> = sig_dir.as_deref();
 
     // Start from an empty in-memory ZIP so every entry comes from the directory.
     let empty = empty_zip();
@@ -152,8 +167,8 @@ pub fn run(
         out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
     }
 
-    if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
+    if let Some(dir) = sig_dir_ref {
+        signature::restore_signatures(&temp_output, dir, output)?;
         let _ = fs::remove_file(&temp_output);
         println!("Recompiled (signatures restored).");
     } else {
@@ -231,6 +246,11 @@ fn copy_dir_recursive(
         let path = entry.path();
 
         if path.is_dir() {
+            // Skip the signatures subdirectory — it's handled separately by
+            // restore_signatures(), not copied as APK entries.
+            if path.file_name().unwrap_or_default() == "signatures" {
+                continue;
+            }
             copy_dir_recursive(&path, base, apk, dex_versions)?;
             continue;
         }

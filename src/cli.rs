@@ -532,5 +532,7 @@ pub fn print_usage() {
     println!("  extract-sig    Extract META-INF signatures");
     println!("  sig-info       Show signature info");
     println!("  decompile      Decompile an APK/JAR to a directory (smaliN/ per DEX + resources)");
+    println!("                 Auto-extracts signatures (META-INF + v2/v3 block) to original/signatures/");
     println!("  recompile      Recompile a decompiled directory back into an APK/JAR");
+    println!("                 Restores signatures by default (--no-sign to skip)");
 }

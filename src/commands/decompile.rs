@@ -16,6 +16,7 @@
 use apkscope_core::smali::{document::Document, read::Reader, text};
 use crate::apk::Apk;
 use crate::error::Result;
+use crate::signature;
 use std::fs;
 use std::path::PathBuf;
 
@@ -212,6 +213,20 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
         if let Some(data) = apk.read(name) {
             write_raw_entry(&out, name, &data)?;
             resource_count += 1;
+        }
+    }
+
+    // Auto-extract APK signatures (META-INF + v2/v3 signing block) to
+    // original/signatures/ so recompile can restore them by default.
+    let sig_dir = out.join(ORIGINAL_DIR).join("signatures");
+    match signature::extract_signatures(input, &sig_dir) {
+        Ok(extracted) => {
+            if !extracted.is_empty() {
+                resource_count += extracted.len();
+            }
+        }
+        Err(e) => {
+            eprintln!("decompile: warning — could not extract signatures: {e}");
         }
     }
 
