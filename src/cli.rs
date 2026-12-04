@@ -122,6 +122,12 @@ pub enum Commands {
         #[arg(long)]
         sig_dir: Option<String>,
 
+        /// Keep/restore original signatures (META-INF + v2/v3 block).
+        /// Default when --no-sign is not passed: auto-extracts before patching
+        /// and re-applies after.
+        #[arg(long)]
+        keep_sig: bool,
+
         /// Do not sign (output will be unsigned).
         #[arg(long)]
         no_sign: bool,
@@ -516,6 +522,7 @@ pub fn print_usage() {
     println!("  patch -p append-method Append a new method to a class");
     println!("  patch -p replace-text-class  Replace text in all methods of a class");
     println!("  patch -p replace-text-global  Replace text in all methods (global sed)");
+    println!("  patch --keep-sig       Restore original signatures (default, unless --no-sign)");
     println!("  multi-patch    Patch multiple methods at once (--patch / --patch-body)");
     println!("  replace-bytes-global  Raw byte find/replace across all DEX entries");
     println!("  extract-entry  Extract a single entry from an APK/JAR");

@@ -3,13 +3,19 @@
 //! The `-p`/`--patch-type` flag selects the modification:
 //!   method, replace-text, insert-after, insert-before, remove-lines,
 //!   append-method, replace-text-class, replace-text-global
+//!
+//! Signatures are restored by default: META-INF + v2/v3 signing block are
+//! auto-extracted to a temp directory before patching, then re-applied after.
+//! Use `--no-sign` for unsigned output.
 
 use crate::apk::Apk;
 use crate::cli::PatchType;
 use crate::error::{Error, Result};
+use crate::signature;
 use crate::smali::Smali;
 use std::fs;
 use std::io::{Read, Write};
+use std::path::PathBuf;
 
 /// Read the new method body from `--smali-body` or `--smali-file` (`-` = stdin).
 fn read_body(smali_file: Option<&str>, smali_body: Option<&str>) -> Result<String> {
@@ -54,9 +60,30 @@ pub fn run(
     pattern: Option<&str>,
     method_decl: Option<&str>,
     sig_dir: Option<&str>,
+    keep_sig: bool,
     no_sign: bool,
 ) -> Result<()> {
-    let sig_dir = if no_sign { None } else { sig_dir };
+    // Resolve signature handling:
+    // 1. --no-sign → no signatures at all (unsigned output)
+    // 2. --sig-dir <dir> → use that directory
+    // 3. default → auto-extract to temp dir, re-apply after, then clean up
+    let _ = keep_sig; // keep_sig is implied by default behavior (no --no-sign)
+    let mut auto_sig_dir: Option<PathBuf> = None;
+    let sig_dir: Option<String> = if no_sign {
+        None
+    } else if let Some(dir) = sig_dir {
+        Some(dir.to_string())
+    } else {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "apktoolkit_patch_sig_{}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&temp_dir).map_err(|e| Error::Io(e))?;
+        let _extracted = signature::extract_signatures(input, &temp_dir)?;
+        auto_sig_dir = Some(temp_dir.clone());
+        Some(temp_dir.to_string_lossy().to_string())
+    };
+    let sig_dir_ref: Option<&str> = sig_dir.as_deref();
 
     let mut apk = Apk::open(input)?;
 
@@ -129,13 +156,14 @@ pub fn run(
                 output,
                 old,
                 new,
-                sig_dir,
+                sig_dir_ref,
+                auto_sig_dir,
             );
         }
     }
 
     let _edits = apk.edits()?;
-    write_output(&mut apk, input, output, sig_dir, no_sign)
+    write_output(&mut apk, input, output, sig_dir_ref, auto_sig_dir, no_sign)
 }
 
 /// Replace text globally across all classes (candidate-prefilter + parallel export).
@@ -146,6 +174,7 @@ fn replace_text_global_inline(
     old: &str,
     new: &str,
     sig_dir: Option<&str>,
+    temp_sig_dir: Option<PathBuf>,
 ) -> Result<()> {
     use std::collections::BTreeSet;
     use std::fs::File;
@@ -325,7 +354,7 @@ fn replace_text_global_inline(
     }
 
     let _edits = apk.edits()?;
-    write_output(&mut apk, input_apk, output_apk, sig_dir, false)
+    write_output(&mut apk, input_apk, output_apk, sig_dir, temp_sig_dir, false)
 }
 
 /// Convert a search string to DEX byte candidates for pre-filtering.
@@ -365,11 +394,13 @@ fn contains_slice_le(haystack: &[u8], needle: &[u8]) -> bool {
 }
 
 /// Rebuild to a temp file, then restore signatures or rename.
+/// `temp_sig_dir` is an auto-extracted temp signature directory to clean up after use.
 fn write_output(
     apk: &mut Apk,
     input: &str,
     output: &str,
     sig_dir: Option<&str>,
+    temp_sig_dir: Option<PathBuf>,
     no_sign: bool,
 ) -> Result<()> {
     let _ = no_sign; // sig_dir is already None when no_sign
@@ -381,8 +412,12 @@ fn write_output(
     }
 
     if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
+        signature::restore_signatures(&temp_output, dir, output)?;
         let _ = fs::remove_file(&temp_output);
+        // Clean up auto-extracted temp signature directory
+        if let Some(temp_dir) = temp_sig_dir {
+            let _ = fs::remove_dir_all(&temp_dir);
+        }
         println!("Patched (signatures restored).");
     } else {
         fs::rename(&temp_output, output).map_err(|e| Error::Io(e))?;
