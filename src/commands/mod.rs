@@ -2,9 +2,11 @@
 
 mod add_smali;
 mod add_smali_all;
+mod decompile;
 mod discover_method;
 mod discover_text;
 mod extract_entry;
+mod recompile;
 mod extract_libs;
 mod extract_resource;
 mod extract_sig;
@@ -205,6 +207,23 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
         Commands::ExtractLibs { input, output_dir } => {
             extract_libs::run(&input, &output_dir)
         }
+        Commands::Decompile {
+            input,
+            output_dir,
+            no_smali,
+            force,
+        } => decompile::run(&input, &output_dir, no_smali, force),
+        Commands::Recompile {
+            input_dir,
+            output,
+            sig_dir,
+            no_sign,
+        } => recompile::run(
+            &input_dir,
+            &output,
+            sig_dir.as_deref(),
+            no_sign,
+        ),
         Commands::DiscoverMethod { input, method } => {
             discover_method::run(&input, &method)
         }
