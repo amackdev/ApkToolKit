@@ -1,6 +1,6 @@
 //! CLI definitions using clap.
 
-use clap::Parser;
+use clap::{Parser, ValueEnum};
 
 /// Global output options.
 #[allow(dead_code)]
@@ -64,20 +64,27 @@ pub enum Commands {
         format: String,
     },
 
-    /// Patch a method and rebuild the APK.
+    /// Patch smali code in an APK/JAR. Use `-p`/`--patch-type` to pick the
+    /// modification (method, replace-text, insert-after, ...).
     #[command(name = "patch")]
     Patch {
-        /// Input APK.
+        /// Input APK or JAR file.
         input: String,
 
-        /// Output APK.
+        /// Output APK or JAR file.
         output: String,
 
+        /// Type of patch to apply.
+        #[arg(short = 'p', long = "patch-type", value_enum, default_value = "method")]
+        patch_type: PatchType,
+
         /// Class name (e.g. com.android.systemui.StatusBar).
-        class: String,
+        #[arg(long)]
+        class: Option<String>,
 
         /// Method name (e.g. onCreate).
-        method: String,
+        #[arg(long)]
+        method: Option<String>,
 
         /// Path to the new smali method body file. Use "-" to read from stdin.
         #[arg(long)]
@@ -86,6 +93,30 @@ pub enum Commands {
         /// Inline smali method body (alternative to --smali-file).
         #[arg(long)]
         smali_body: Option<String>,
+
+        /// Text to replace.
+        #[arg(long)]
+        old: Option<String>,
+
+        /// Replacement text.
+        #[arg(long)]
+        new: Option<String>,
+
+        /// Anchor line (text to search for; text is inserted after it).
+        #[arg(long)]
+        anchor: Option<String>,
+
+        /// Text to insert.
+        #[arg(long)]
+        text: Option<String>,
+
+        /// Pattern to match (lines containing this are removed).
+        #[arg(long)]
+        pattern: Option<String>,
+
+        /// Full `.method ...` declaration line for the new method.
+        #[arg(long)]
+        method_decl: Option<String>,
 
         /// Restore signatures from this directory instead of signing.
         #[arg(long)]
@@ -158,203 +189,6 @@ pub enum Commands {
 
         /// Text to search for (e.g. 0x1fa265a).
         text: String,
-    },
-
-    /// Replace text inside a method body (scoped sed replacement).
-    #[command(name = "replace-text")]
-    ReplaceText {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Class name (e.g. com.android.systemui.StatusBar).
-        class: String,
-
-        /// Method name (e.g. onCreate).
-        method: String,
-
-        /// Text to replace.
-        old: String,
-
-        /// Replacement text.
-        new: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
-    },
-
-    /// Insert text after a line matching `anchor` inside a method.
-    #[command(name = "insert-after")]
-    InsertAfter {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Class name (e.g. com.android.systemui.StatusBar).
-        class: String,
-
-        /// Method name (e.g. onCreate).
-        method: String,
-
-        /// Anchor line (text to search for; text is inserted after it).
-        anchor: String,
-
-        /// Text to insert.
-        text: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
-    },
-
-    /// Insert text before a line matching `anchor` inside a method.
-    #[command(name = "insert-before")]
-    InsertBefore {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Class name (e.g. com.android.systemui.StatusBar).
-        class: String,
-
-        /// Method name (e.g. onCreate).
-        method: String,
-
-        /// Anchor line (text to search for; text is inserted before it).
-        anchor: String,
-
-        /// Text to insert.
-        text: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
-    },
-
-    /// Remove all lines matching `pattern` inside a method.
-    #[command(name = "remove-lines")]
-    RemoveLines {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Class name (e.g. com.android.systemui.StatusBar).
-        class: String,
-
-        /// Method name (e.g. onCreate).
-        method: String,
-
-        /// Pattern to match (lines containing this are removed).
-        pattern: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
-    },
-
-    /// Append a new method to a class.
-    #[command(name = "append-method")]
-    AppendMethod {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Class name (e.g. com.android.systemui.StatusBar).
-        class: String,
-
-        /// Full `.method ...` declaration line for the new method.
-        #[arg(long)]
-        method_decl: String,
-
-        /// Inline smali method body (without .method/.end method).
-        #[arg(long)]
-        smali_body: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
-    },
-
-    /// Replace text in all methods of a specific class.
-    #[command(name = "replace-text-class")]
-    ReplaceTextClass {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Class name (e.g. com.android.systemui.StatusBar).
-        class: String,
-
-        /// Text to replace.
-        old: String,
-
-        /// Replacement text.
-        new: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
-    },
-
-    /// Replace text in all methods of all classes (global scoped sed).
-    #[command(name = "replace-text-global")]
-    ReplaceTextGlobal {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Text to replace.
-        old: String,
-
-        /// Replacement text.
-        new: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
     },
 
     /// Raw byte find/replace across all DEX entries (fast, no smali parsing).
@@ -604,6 +438,27 @@ pub enum Commands {
     },
 }
 
+/// The kind of smali modification to apply with `patch -p <TYPE>`.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum PatchType {
+    /// Replace a method's body (default).
+    Method,
+    /// Replace text inside a method body (scoped sed).
+    ReplaceText,
+    /// Insert text after an anchor line in a method.
+    InsertAfter,
+    /// Insert text before an anchor line in a method.
+    InsertBefore,
+    /// Remove all lines matching a pattern inside a method.
+    RemoveLines,
+    /// Append a new method to a class.
+    AppendMethod,
+    /// Replace text in all methods of a specific class.
+    ReplaceTextClass,
+    /// Replace text in all methods of all classes (global scoped sed).
+    ReplaceTextGlobal,
+}
+
 pub fn print_version() {
     println!("ApkToolKit 0.1.0");
 }
@@ -615,15 +470,15 @@ pub fn print_usage() {
     println!("Commands:");
     println!("  open           Inspect an APK");
     println!("  view           View a class or method as smali/Java");
-    println!("  patch          Patch a method body (--smali-file or --smali-body)");
+    println!("  patch -p method        Patch a method body (--smali-file or --smali-body)");
+    println!("  patch -p replace-text  Replace text inside a method body (scoped sed)");
+    println!("  patch -p insert-after  Insert text after an anchor line in a method");
+    println!("  patch -p insert-before Insert text before an anchor line in a method");
+    println!("  patch -p remove-lines  Remove lines matching a pattern in a method");
+    println!("  patch -p append-method Append a new method to a class");
+    println!("  patch -p replace-text-class  Replace text in all methods of a class");
+    println!("  patch -p replace-text-global  Replace text in all methods (global sed)");
     println!("  multi-patch    Patch multiple methods at once (--patch / --patch-body)");
-    println!("  replace-text   Replace text inside a method body (scoped sed)");
-    println!("  insert-after   Insert text after an anchor line in a method");
-    println!("  insert-before  Insert text before an anchor line in a method");
-    println!("  remove-lines   Remove lines matching a pattern in a method");
-    println!("  append-method  Append a new method to a class");
-    println!("  replace-text-class  Replace text in all methods of a specific class");
-    println!("  replace-text-global  Replace text in all methods (global scoped sed)");
     println!("  replace-bytes-global  Raw byte find/replace across all DEX entries");
     println!("  extract-entry  Extract a single entry from an APK/JAR");
     println!("  put-entry      Put/replace a single entry in an APK/JAR");

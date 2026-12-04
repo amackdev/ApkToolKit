@@ -2,7 +2,6 @@
 
 mod add_smali;
 mod add_smali_all;
-mod append_method;
 mod discover_method;
 mod discover_text;
 mod extract_entry;
@@ -11,8 +10,6 @@ mod extract_resource;
 mod extract_sig;
 mod extract_smali_all;
 mod extract_smali_class;
-mod insert_after;
-mod insert_before;
 mod inject_smali_all;
 mod inject_smali_class;
 mod multi_patch;
@@ -21,11 +18,7 @@ mod patch;
 mod put_entry;
 mod put_resource;
 mod put_resource_all;
-mod remove_lines;
 mod replace_bytes_global;
-mod replace_text;
-mod replace_text_class;
-mod replace_text_global;
 mod sig_info;
 mod view;
 
@@ -45,19 +38,33 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
         Commands::Patch {
             input,
             output,
+            patch_type,
             class,
             method,
             smali_file,
             smali_body,
+            old,
+            new,
+            anchor,
+            text,
+            pattern,
+            method_decl,
             sig_dir,
             no_sign,
         } => patch::run(
             &input,
             &output,
-            &class,
-            &method,
+            patch_type,
+            class.as_deref(),
+            method.as_deref(),
             smali_file.as_deref(),
             smali_body.as_deref(),
+            old.as_deref(),
+            new.as_deref(),
+            anchor.as_deref(),
+            text.as_deref(),
+            pattern.as_deref(),
+            method_decl.as_deref(),
             sig_dir.as_deref(),
             no_sign,
         ),
@@ -76,125 +83,6 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
             sig_dir.as_deref(),
             no_sign,
         ),
-        Commands::ReplaceText {
-            input,
-            output,
-            class,
-            method,
-            old,
-            new,
-            sig_dir,
-            no_sign,
-        } => replace_text::run(
-            &input,
-            &output,
-            &class,
-            &method,
-            &old,
-            &new,
-            sig_dir.as_deref(),
-            no_sign,
-        ),
-        Commands::InsertAfter {
-            input,
-            output,
-            class,
-            method,
-            anchor,
-            text,
-            sig_dir,
-            no_sign,
-        } => insert_after::run(
-            &input,
-            &output,
-            &class,
-            &method,
-            &anchor,
-            &text,
-            sig_dir.as_deref(),
-            no_sign,
-        ),
-        Commands::InsertBefore {
-            input,
-            output,
-            class,
-            method,
-            anchor,
-            text,
-            sig_dir,
-            no_sign,
-        } => insert_before::run(
-            &input,
-            &output,
-            &class,
-            &method,
-            &anchor,
-            &text,
-            sig_dir.as_deref(),
-            no_sign,
-        ),
-        Commands::RemoveLines {
-            input,
-            output,
-            class,
-            method,
-            pattern,
-            sig_dir,
-            no_sign,
-        } => remove_lines::run(
-            &input,
-            &output,
-            &class,
-            &method,
-            &pattern,
-            sig_dir.as_deref(),
-            no_sign,
-        ),
-        Commands::AppendMethod {
-            input,
-            output,
-            class,
-            method_decl,
-            smali_body,
-            sig_dir,
-            no_sign,
-        } => append_method::run(
-            &input,
-            &output,
-            &class,
-            &method_decl,
-            &smali_body,
-            sig_dir.as_deref(),
-            no_sign,
-        ),
-        Commands::ReplaceTextClass {
-            input,
-            output,
-            class,
-            old,
-            new,
-            sig_dir,
-            no_sign,
-        } => replace_text_class::run(
-            &input,
-            &output,
-            &class,
-            &old,
-            &new,
-            sig_dir.as_deref(),
-            no_sign,
-        ),
-        Commands::ReplaceTextGlobal {
-            input,
-            output,
-            old,
-            new,
-            sig_dir,
-            no_sign,
-        } => {
-            let sig_dir = if no_sign { None } else { sig_dir.as_deref() };
-            replace_text_global::run(&input, &output, &old, &new, sig_dir)
-        }
         Commands::ReplaceBytesGlobal {
             input,
             output,
