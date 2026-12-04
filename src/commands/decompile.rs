@@ -174,6 +174,13 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
         }
     }
 
+    // resources.arsc is filtered out of apk.files() by apkscope-core, so
+    // extract it explicitly.
+    if let Some(data) = apk.read("resources.arsc") {
+        write_raw_entry(&out, "resources.arsc", &data)?;
+        resource_count += 1;
+    }
+
     // Phase 3: resources (decoded) + all other raw entries to original/.
     let file_names = apk.files()?;
     for name in &file_names {

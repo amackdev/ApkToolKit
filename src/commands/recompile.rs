@@ -53,34 +53,12 @@ pub fn run(
     let _ = fs::remove_file(&temp_zip);
 
     // Phase 1: raw entries from original/ (classes*.dex, resources.arsc, META-INF, lib, assets…)
+    // Walk recursively so directory entries (assets/, lib/, META-INF/, google/, kotlin/…)
+    // are fully copied, not just top-level files.
     let mut dex_versions: Vec<(String, [u8; 3])> = Vec::new(); // (name, version) for smali-built DEXes
-    let mut raw_dex_names: Vec<String> = Vec::new(); // classes*.dex names from original/ (kept raw)
 
     if original_dir.is_dir() {
-        for entry in fs::read_dir(&original_dir).map_err(|e| crate::error::Error::Io(e))? {
-            let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            let name = path
-                .strip_prefix(&original_dir)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            let data = fs::read(&path).map_err(|e| crate::error::Error::Io(e))?;
-
-            if name.starts_with("classes") && name.ends_with(".dex") {
-                // Keep raw DEX as-is (used both as entry and as version reference).
-                raw_dex_names.push(name.clone());
-                dex_versions.push((name.clone(), dex_version_from_raw(&data)));
-                apk.put_entry(&name, data)
-                    .map_err(|e| crate::error::Error::Other(format!("Failed to put entry {name}: {e}")))?;
-            } else {
-                apk.put_entry(&name, data)
-                    .map_err(|e| crate::error::Error::Other(format!("Failed to put entry {name}: {e}")))?;
-            }
-        }
+        copy_dir_recursive(&original_dir, &original_dir, &mut apk, &mut dex_versions)?;
     }
 
     // Phase 2: smali directories → reassemble into DEX files (smali/, smali2/, …)
@@ -137,7 +115,7 @@ pub fn run(
     // Phase 3: decoded resources (AndroidManifest.xml, res/*).
     // These go through `apk.put` which compiles text XML back to binary XML.
     let mut resource_paths: Vec<PathBuf> = Vec::new();
-    collect_resource_files(&in_dir, &mut resource_paths)?;
+    collect_resource_files(&in_dir, &in_dir, &mut resource_paths)?;
 
     // Sort: AndroidManifest.xml first, then values/public.xml, then values files, then rest.
     resource_paths.sort_by(|a, b| {
@@ -215,7 +193,8 @@ fn collect_smali(
 }
 
 /// Collect resource files (AndroidManifest.xml and everything under res/).
-fn collect_resource_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
+/// `root` is the decompile output directory; all paths are made relative to it.
+fn collect_resource_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
     for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
         let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
         let path = entry.path();
@@ -224,10 +203,10 @@ fn collect_resource_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
             if dir_name == "original" || dir_name.starts_with("smali") {
                 continue;
             }
-            collect_resource_files(&path, out)?;
+            collect_resource_files(root, &path, out)?;
         } else if path.is_file() {
             let rel = path
-                .strip_prefix(dir)
+                .strip_prefix(root)
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .replace('\\', "/");
@@ -235,6 +214,39 @@ fn collect_resource_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
                 out.push(path);
             }
         }
+    }
+    Ok(())
+}
+
+/// Recursively copy every file under `dir` into `apk`, using its path relative
+/// to `base` as the entry name. Handles subdirectories (assets/, lib/, META-INF/…).
+fn copy_dir_recursive(
+    dir: &Path,
+    base: &Path,
+    apk: &mut Apk,
+    dex_versions: &mut Vec<(String, [u8; 3])>,
+) -> Result<()> {
+    for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
+        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+        let path = entry.path();
+
+        if path.is_dir() {
+            copy_dir_recursive(&path, base, apk, dex_versions)?;
+            continue;
+        }
+
+        let name = path
+            .strip_prefix(base)
+            .unwrap_or(&path)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let data = fs::read(&path).map_err(|e| crate::error::Error::Io(e))?;
+
+        if name.starts_with("classes") && name.ends_with(".dex") {
+            dex_versions.push((name.clone(), dex_version_from_raw(&data)));
+        }
+        apk.put_entry(&name, data)
+            .map_err(|e| crate::error::Error::Other(format!("Failed to put entry {name}: {e}")))?;
     }
     Ok(())
 }
