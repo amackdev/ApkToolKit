@@ -188,7 +188,12 @@ pub enum Commands {
         apk: String,
     },
 
-    /// Patch multiple methods at once (multi-smali editing).
+    /// Patch multiple methods/classes at once (multi-smali editing).
+    /// Spec format: Class#method[:TYPE]=payload
+    ///   TYPE: method (default), replace-text, insert-after, insert-before,
+    ///   remove-lines, append-method, replace-text-class, replace-text-global
+    ///   For replace-text-global, omit class/method: :replace-text-global=old=new
+    ///   Two-payload types use '|': old|new, anchor|text, decl|body
     #[command(name = "multi-patch")]
     MultiPatch {
         /// Input APK or JAR file.
@@ -524,7 +529,7 @@ pub fn print_usage() {
     println!("  open           Inspect an APK");
     println!("  view           View a class or method as smali/Java");
     println!("  patch          Patch smali code (use -p/--patch-type to pick type)");
-    println!("  multi-patch    Patch many methods at once (--patch / --patch-body)");
+    println!("  multi-patch    Patch many methods at once (Class#method[:TYPE]=payload)");
     println!("  replace-bytes-global  Raw byte find/replace across all DEX entries");
     println!("  extract-entry  Extract a single entry from an APK/JAR");
     println!("  put-entry      Put/replace a single entry in an APK/JAR");

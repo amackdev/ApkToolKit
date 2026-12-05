@@ -150,15 +150,7 @@ pub fn run(
         PatchType::ReplaceTextGlobal => {
             let old = require(old, "old", patch_type)?;
             let new = require(new, "new", patch_type)?;
-            return replace_text_global_inline(
-                &mut apk,
-                input,
-                output,
-                old,
-                new,
-                sig_dir_ref,
-                auto_sig_dir,
-            );
+            apply_replace_text_global(&mut apk, input, old, new)?;
         }
     }
 
@@ -166,6 +158,7 @@ pub fn run(
     write_output(&mut apk, input, output, sig_dir_ref, auto_sig_dir, no_sign)
 }
 
+#[allow(dead_code)]
 /// Replace text globally across all classes (candidate-prefilter + parallel export).
 fn replace_text_global_inline(
     apk: &mut Apk,
@@ -355,6 +348,188 @@ fn replace_text_global_inline(
 
     let _edits = apk.edits()?;
     write_output(&mut apk, input_apk, output_apk, sig_dir, temp_sig_dir, false)
+}
+
+/// Apply replace-text-global to an already-open `Apk`, modifying its classes in place.
+/// Does NOT rebuild or write output — caller handles `apk.edits()` + `write_output`.
+/// `input_path` is the APK path, used by worker threads to open their own file handles.
+pub(crate) fn apply_replace_text_global(
+    apk: &mut Apk,
+    input_path: &str,
+    old: &str,
+    new: &str,
+) -> Result<()> {
+    use std::collections::BTreeSet;
+    use std::fs::File;
+    use std::thread;
+
+    let dex_entries = apk.dex()?;
+    let class_names: Vec<String> = {
+        let mut names = Vec::new();
+        for (_dex_name, dex_bytes) in &dex_entries {
+            let dex = apkscope_core::dex::Dex::parse(dex_bytes)
+                .map_err(|e| Error::Other(format!("DEX parse error: {e}")))?;
+            for c in 0..dex.class_count {
+                let desc = dex.class_descriptor(c).map_err(|e| {
+                    Error::Other(format!("Class descriptor error: {e}"))
+                })?;
+                let desc_str = apkscope_core::dex::descriptor(&desc);
+                let java_name = desc_str
+                    .trim_start_matches('L')
+                    .trim_end_matches(';')
+                    .replace('/', ".");
+                names.push(java_name);
+            }
+        }
+        names.sort();
+        names.dedup();
+        names
+    };
+
+    if class_names.is_empty() {
+        return Err(Error::Other("no classes found in APK".into()));
+    }
+
+    let old_bytes = decode_search_bytes(old);
+    let mut candidate_classes: Vec<String> = Vec::new();
+    for (_dex_name, dex_bytes) in &dex_entries {
+        let dex = apkscope_core::dex::Dex::parse(dex_bytes)
+            .map_err(|e| Error::Other(format!("DEX parse error: {e}")))?;
+        for c in 0..dex.class_count {
+            let class_data = dex.class_data(c).map_err(|e| {
+                Error::Other(format!("Class data error: {e}"))
+            })?;
+            let desc = dex.class_descriptor(c).map_err(|e| {
+                Error::Other(format!("Class descriptor error: {e}"))
+            })?;
+            let desc_str = apkscope_core::dex::descriptor(&desc);
+            let java_name = desc_str
+                .trim_start_matches('L')
+                .trim_end_matches(';')
+                .replace('/', ".");
+            let mut found = false;
+            for method in &class_data.methods {
+                if let Some(code) = &method.code {
+                    if contains_slice_le(code.insns, &old_bytes) {
+                        found = true;
+                        break;
+                    }
+                }
+            }
+            if found {
+                candidate_classes.push(java_name);
+            }
+        }
+    }
+
+    if candidate_classes.is_empty() {
+        eprintln!(
+            "replace-text-global: text '{}' not found in any class — nothing patched",
+            old
+        );
+        return Ok(());
+    }
+
+    eprintln!(
+        "replace-text-global: {} class(es) contain target bytes — exporting smali",
+        candidate_classes.len()
+    );
+
+    let num_threads = thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .clamp(1, candidate_classes.len());
+    let chunk_size = (candidate_classes.len() + num_threads - 1) / num_threads;
+    let chunks: Vec<Vec<String>> = candidate_classes
+        .chunks(chunk_size)
+        .map(|c| c.to_vec())
+        .collect();
+
+    let modified: Vec<(String, String)> = {
+        let handles: Vec<_> = chunks
+            .into_iter()
+            .map(|chunk| {
+                let input_path = input_path.to_string();
+                let old = old.to_string();
+                let new = new.to_string();
+                thread::spawn(move || -> Result<Vec<(String, String)>> {
+                    let file = File::open(&input_path)
+                        .map_err(|e| Error::Io(e))?;
+                    let mut apk = Apk::from_file(file)
+                        .map_err(|e| Error::Other(format!("Failed to open APK: {e}")))?;
+                    let mut out = Vec::with_capacity(chunk.len());
+                    let mut skip_count = 0usize;
+                    for class_name in &chunk {
+                        let smali_text = match Smali::export(&mut apk, class_name) {
+                            Ok(s) => s.text().to_string(),
+                            Err(_) => {
+                                skip_count += 1;
+                                continue;
+                            }
+                        };
+                        if !smali_text.contains(&old) {
+                            continue;
+                        }
+                        let mut smali = Smali::from_text(smali_text.clone());
+                        match smali.replace_text_all(&old, &new) {
+                            Ok(_) => {
+                                out.push((class_name.clone(), smali.text().to_string()));
+                            }
+                            Err(e) => {
+                                skip_count += 1;
+                                eprintln!("replace-text-global: warning — {e}");
+                                continue;
+                            }
+                        }
+                    }
+                    if skip_count > 0 {
+                        eprintln!("replace-text-global: warning — skipped {skip_count} class(es) in this chunk (export errors)");
+                    }
+                    Ok(out)
+                })
+            })
+            .collect();
+
+        let mut results = Vec::new();
+        let mut hit_count = 0usize;
+        for h in handles {
+            let join_result = h.join().map_err(|_| {
+                Error::Other("thread panic during parallel export".into())
+            })?;
+            let chunk_results = join_result?;
+            hit_count += chunk_results.len();
+            for (class_name, smali) in chunk_results {
+                results.push((class_name, smali));
+            }
+        }
+        eprintln!(
+            "replace-text-global: {} class(es) contain target text — modifying",
+            hit_count
+        );
+        results
+    };
+
+    if modified.is_empty() {
+        eprintln!(
+            "replace-text-global: text '{}' not found in any class — nothing patched",
+            old
+        );
+        return Ok(());
+    }
+
+    // Sequential inject (shared `Classes` state on the already-open `apk`).
+    let classes = apk.classes()?;
+    let mut seen = BTreeSet::new();
+    for (class_name, smali_text) in &modified {
+        if !seen.insert(class_name.clone()) {
+            continue;
+        }
+        classes
+            .set_text(smali_text)
+            .map_err(|e| Error::Other(format!("Failed to set smali text for {class_name}: {e}")))?;
+    }
+
+    Ok(())
 }
 
 /// Convert a search string to DEX byte candidates for pre-filtering.

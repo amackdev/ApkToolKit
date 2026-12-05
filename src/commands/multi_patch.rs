@@ -1,14 +1,18 @@
 //! `ApkToolKit multi-patch` — patch multiple methods/classes in one pass.
 //!
-//! Spec format: `Class#method:PATCH_TYPE=payload`
-//!   PATCH_TYPE: method (default), replace-text, insert-after, insert-before,
-//!   remove-lines, append-method, replace-text-class
+//! Spec format: `Class#method[:TYPE]=payload`
+//!   TYPE: method (default), replace-text, insert-after, insert-before,
+//!   remove-lines, append-method, replace-text-class, replace-text-global
+//!   For replace-text-global, omit class/method: :replace-text-global=old=new
+//!   Two-payload types use '|': old|new, anchor|text, decl|body
 //!
-//! All patches are grouped by class so each class is exported once, all ops
-//! applied sequentially, then injected once — followed by a single rebuild.
+//! All patches run in a single rebuild pass. `replace-text-global` runs as
+//! a global pass; all other ops are grouped by class so each class is
+//! exported once, all ops applied sequentially, then injected once.
 
 use crate::apk::Apk;
 use crate::cli::PatchType;
+use crate::commands::patch::apply_replace_text_global;
 use crate::error::Result;
 use crate::smali::Smali;
 use std::collections::BTreeMap;
@@ -54,12 +58,6 @@ pub fn run(
         ));
     }
 
-    // Group patches by class. Each class exported once, all ops applied, then injected once.
-    let mut by_class: BTreeMap<String, Vec<PatchOp>> = BTreeMap::new();
-    for op in patches {
-        by_class.entry(op.class.clone()).or_default().push(op);
-    }
-
     // Resolve signatures: auto-extract to temp dir if keep_sig/default.
     let mut auto_sig_dir: Option<std::path::PathBuf> = None;
     let sig_dir: Option<String> = if no_sign {
@@ -80,10 +78,32 @@ pub fn run(
 
     let mut apk = Apk::open(input)?;
 
+    // Phase 1: Run replace-text-global ops as a global pass over all classes.
+    // These modify the shared `apk` via `classes.set_text()` — no per-class export needed.
+    for op in &patches {
+        if op.patch_type == PatchType::ReplaceTextGlobal {
+            let new = op.payload_b.as_deref().ok_or_else(|| {
+                crate::error::Error::Other(format!(
+                    "replace-text-global requires payload_b (new)"
+                ))
+            })?;
+            apply_replace_text_global(&mut apk, input, &op.payload_a, new)?;
+        }
+    }
+
+    // Phase 2: Group non-global patches by class. Each class exported once,
+    // all ops applied sequentially, then injected once.
+    let mut by_class: BTreeMap<String, Vec<PatchOp>> = BTreeMap::new();
+    for op in &patches {
+        if op.patch_type != PatchType::ReplaceTextGlobal {
+            by_class.entry(op.class.clone()).or_default().push(op.clone());
+        }
+    }
+
     for (class_name, ops) in &by_class {
         let mut smali = Smali::export(&mut apk, class_name)?;
         for op in ops {
-            apply_op(&mut smali, op)?;
+            apply_op(&mut smali, op, &mut apk, input)?;
         }
         smali.inject_into(&mut apk, class_name)?;
     }
@@ -93,14 +113,41 @@ pub fn run(
 }
 
 /// Parse a `Class#method=payload` spec into a PatchOp.
-fn parse_spec(spec: &str, patch_type: PatchType, is_body: bool) -> Result<PatchOp> {
+/// For `replace-text-global`, use `:replace-text-global=old=new` (no class/method).
+fn parse_spec(spec: &str, default_type: PatchType, is_body: bool) -> Result<PatchOp> {
     let (class_method, payload) = spec
         .split_once('=')
         .ok_or_else(|| crate::error::Error::Other(format!("invalid spec (missing =): {spec}")))?;
 
-    let (class, method) = class_method
-        .split_once('#')
-        .ok_or_else(|| crate::error::Error::Other(format!("invalid spec (missing #): {spec}")))?;
+    // Detect :type suffix (e.g., :replace-text-global) to override default type.
+    let (class_method_part, type_suffix) = class_method
+        .rsplit_once(':')
+        .unwrap_or((class_method, ""));
+    let effective_type = if type_suffix.is_empty() {
+        default_type
+    } else {
+        match type_suffix {
+            "method" => PatchType::Method,
+            "replace-text" => PatchType::ReplaceText,
+            "insert-after" => PatchType::InsertAfter,
+            "insert-before" => PatchType::InsertBefore,
+            "remove-lines" => PatchType::RemoveLines,
+            "append-method" => PatchType::AppendMethod,
+            "replace-text-class" => PatchType::ReplaceTextClass,
+            "replace-text-global" => PatchType::ReplaceTextGlobal,
+            _ => default_type,
+        }
+    };
+
+    // replace-text-global has no class/method — it operates on all classes.
+    let (class, method) = if effective_type == PatchType::ReplaceTextGlobal {
+        ("".to_string(), "".to_string())
+    } else {
+        let (c, m) = class_method_part
+            .split_once('#')
+            .ok_or_else(|| crate::error::Error::Other(format!("invalid spec (missing #): {spec}")))?;
+        (c.to_string(), m.to_string())
+    };
 
     let payload_a = if is_body {
         payload.to_string()
@@ -119,8 +166,10 @@ fn parse_spec(spec: &str, patch_type: PatchType, is_body: bool) -> Result<PatchO
     //   insert-after: anchor|text
     //   insert-before: anchor|text
     //   append-method: method_decl|smali_body
-    let (payload_a, payload_b) = match patch_type {
-        PatchType::ReplaceText | PatchType::InsertAfter | PatchType::InsertBefore | PatchType::AppendMethod => {
+    //   replace-text-class: old|new
+    //   replace-text-global: old|new
+    let (payload_a, payload_b) = match effective_type {
+        PatchType::ReplaceText | PatchType::InsertAfter | PatchType::InsertBefore | PatchType::AppendMethod | PatchType::ReplaceTextClass | PatchType::ReplaceTextGlobal => {
             if let Some((a, b)) = payload_a.split_once('|') {
                 (a.to_string(), Some(b.to_string()))
             } else {
@@ -133,14 +182,21 @@ fn parse_spec(spec: &str, patch_type: PatchType, is_body: bool) -> Result<PatchO
     Ok(PatchOp {
         class: class.to_string(),
         method: method.to_string(),
-        patch_type,
+        patch_type: effective_type,
         payload_a,
         payload_b,
     })
 }
 
 /// Apply a single PatchOp to the Smali text.
-fn apply_op(smali: &mut Smali, op: &PatchOp) -> Result<()> {
+/// `apk` is needed only for `replace-text-global` (injects into shared Classes state).
+/// `input_path` is needed only for `replace-text-global` (worker threads open their own handle).
+fn apply_op(
+    smali: &mut Smali,
+    op: &PatchOp,
+    apk: &mut Apk,
+    input_path: &str,
+) -> Result<()> {
     match op.patch_type {
         PatchType::Method => smali.patch_method(&op.method, &op.payload_a)?,
         PatchType::ReplaceText => {
@@ -192,9 +248,13 @@ fn apply_op(smali: &mut Smali, op: &PatchOp) -> Result<()> {
             smali.replace_text_all(&op.payload_a, new)?;
         }
         PatchType::ReplaceTextGlobal => {
-            return Err(crate::error::Error::Other(
-                "replace-text-global not supported in multi-patch".into(),
-            ));
+            let new = op.payload_b.as_deref().ok_or_else(|| {
+                crate::error::Error::Other(format!(
+                    "replace-text-global requires payload_b (new) for {}",
+                    op.class
+                ))
+            })?;
+            apply_replace_text_global(apk, input_path, &op.payload_a, new)?;
         }
     }
     Ok(())
