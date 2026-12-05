@@ -23,6 +23,10 @@ pub fn extract_signatures<P: AsRef<Path>, Q: AsRef<Path>>(
         let mut entry = zip.by_index(i).map_err(|e| crate::error::Error::Zip(e))?;
         let name = entry.name().to_owned();
 
+        if name.ends_with('/') {
+            continue; // skip directory entries
+        }
+
         if name.starts_with("META-INF/") {
             let out_path = output_dir.as_ref().join(name.trim_start_matches("META-INF/"));
             if let Some(parent) = out_path.parent() {
