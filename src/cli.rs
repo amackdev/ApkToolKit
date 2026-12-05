@@ -198,16 +198,20 @@ pub enum Commands {
         output: String,
 
         /// Patch specification: Class#method=smali_file (repeatable).
-        #[arg(long)]
+        #[arg(long, num_args(1))]
         patch: Vec<String>,
 
         /// Inline patch: Class#method=smali_body (repeatable).
-        #[arg(long)]
+        #[arg(long, num_args(1))]
         patch_body: Vec<String>,
 
         /// Restore signatures from this directory.
         #[arg(long)]
         sig_dir: Option<String>,
+
+        /// Keep/restore original signatures (auto-extract before, re-apply after).
+        #[arg(long)]
+        keep_sig: bool,
 
         /// Do not sign (output will be unsigned).
         #[arg(long)]
@@ -484,7 +488,7 @@ pub enum Commands {
 }
 
 /// The kind of smali modification to apply with `patch -p <TYPE>`.
-#[derive(Clone, Copy, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
 pub enum PatchType {
     /// Replace a method's body (default).
     Method,
@@ -520,7 +524,7 @@ pub fn print_usage() {
     println!("  open           Inspect an APK");
     println!("  view           View a class or method as smali/Java");
     println!("  patch          Patch smali code (use -p/--patch-type to pick type)");
-    println!("  multi-patch    Patch multiple methods at once (--patch / --patch-body)");
+    println!("  multi-patch    Patch many methods at once (--patch / --patch-body)");
     println!("  replace-bytes-global  Raw byte find/replace across all DEX entries");
     println!("  extract-entry  Extract a single entry from an APK/JAR");
     println!("  put-entry      Put/replace a single entry in an APK/JAR");
