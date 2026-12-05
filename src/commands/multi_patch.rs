@@ -101,11 +101,22 @@ pub fn run(
     }
 
     for (class_name, ops) in &by_class {
-        let mut smali = Smali::export(&mut apk, class_name)?;
+        let mut smali = match Smali::export(&mut apk, class_name) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("multi-patch: warning — class {class_name} not found, skipping: {e}");
+                continue;
+            }
+        };
         for op in ops {
-            apply_op(&mut smali, op, &mut apk, input)?;
+            if let Err(e) = apply_op(&mut smali, op, &mut apk, input) {
+                eprintln!("multi-patch: warning — {class_name}#{}: {e}", op.method);
+                continue;
+            }
         }
-        smali.inject_into(&mut apk, class_name)?;
+        if let Err(e) = smali.inject_into(&mut apk, class_name) {
+            eprintln!("multi-patch: warning — failed to inject {class_name}: {e}");
+        }
     }
     let _edits = apk.edits()?;
 
