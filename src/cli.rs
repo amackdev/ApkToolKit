@@ -505,11 +505,11 @@ pub enum PatchType {
 }
 
 pub fn print_version() {
-    println!("ApkToolKit 0.1.0");
+    println!("ApkToolKit 1.0.0");
 }
 
 pub fn print_usage() {
-    println!("ApkToolKit 0.1.0 - APK modding toolkit");
+    println!("ApkToolKit 1.0.0 - APK modding toolkit");
     println!("Usage: ApkToolKit <command> [options]");
     println!();
     println!("Commands:");

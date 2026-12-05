@@ -1,6 +1,6 @@
 # ApkToolKit
 
-Professional APK modding toolkit: extract, patch, rebuild, and sign APKs without full extraction.
+Professional APK modding toolkit: extract, patch, rebuild, decompile, recompile, and sign APKs without full extraction.
 Built in Rust on top of [apkscope-core](https://github.com/suffixing/apkscope), providing native
 Windows/Linux binaries with a CLI and a reusable library.
 
@@ -71,7 +71,7 @@ ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --smali
 ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --smali
 ```
 
-### Patch a method (no signing)
+### Patch a method (signatures auto-restored by default)
 
 ```bash
 # 1. Dump the method to edit
@@ -79,15 +79,16 @@ ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --
 
 # 2. Edit onCreate.smali in your editor
 
-# 3. Patch + rebuild (unsigned, META-INF stripped)
+# 3. Patch + rebuild (signatures auto-restored)
 ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
-    com.android.systemui.StatusBar \
-    onCreate \
-    --smali-file onCreate.smali \
-    --no-sign
+    -p method --class com.android.systemui.StatusBar \
+    --method onCreate --smali-file onCreate.smali
 ```
 
-### Patch and restore original signatures (APKEditor-compatible workflow)
+Signatures (META-INF + v2/v3 signing block) are **auto-extracted before patching and re-applied after**.
+Use `--no-sign` for unsigned output.
+
+### Patch and preserve signatures explicitly (APKEditor-compatible workflow)
 
 ```bash
 # 1. Extract original signatures
@@ -96,11 +97,10 @@ ApkToolKit extract-sig SystemUI.apk ./sig-backup/
 # 2. Dump and edit the method
 ApkToolKit view SystemUI.apk com.android.systemui.StatusBar --method onCreate --smali > onCreate.smali
 
-# 3. Patch and restore original META-INF
+# 3. Patch and restore original META-INF from backup
 ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
-    com.android.systemui.StatusBar \
-    onCreate \
-    --smali-file onCreate.smali \
+    -p method --class com.android.systemui.StatusBar \
+    --method onCreate --smali-file onCreate.smali \
     --sig-dir ./sig-backup/
 ```
 
@@ -108,11 +108,74 @@ ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
 
 ```bash
 ApkToolKit patch SystemUI.apk SystemUI_signed.apk \
-    com.android.systemui.StatusBar \
-    onCreate \
-    --smali-file onCreate.smali \
+    -p method --class com.android.systemui.StatusBar \
+    --method onCreate --smali-file onCreate.smali \
     --sign --ks platform.jks --ks-alias platform
 ```
+
+### Patch types (`-p` / `--patch-type`)
+
+| Type | Description |
+|------|-------------|
+| `method` (default) | Replace a method's body (`--smali-file` or `--smali-body`) |
+| `replace-text` | Replace text inside a method body (scoped sed) |
+| `insert-after` | Insert text after an anchor line in a method |
+| `insert-before` | Insert text before an anchor line in a method |
+| `remove-lines` | Remove lines matching a pattern in a method |
+| `append-method` | Append a new method to a class |
+| `replace-text-class` | Replace text in all methods of a class |
+| `replace-text-global` | Replace text in all methods (global scoped sed) |
+
+Each type requires its own set of flags (e.g. `--old`/`--new` for `replace-text`,
+`--anchor`/`--text` for `insert-after`, `--pattern` for `remove-lines`,
+`--method-decl`/`--smali-body` for `append-method`). See `ApkToolKit patch --help`.
+
+### Decompile (full extraction)
+
+```bash
+ApkToolKit decompile SystemUI.apk ./out/
+```
+
+Extracts every DEX file one-by-one into `smali/`, `smali2/`, `smali3/`… directories,
+with multithreading within each DEX across its classes. Also extracts:
+- `original/` — raw entries (classes*.dex, resources.arsc, META-INF, lib, assets…)
+- `AndroidManifest.xml` — decoded manifest (binary XML → text)
+- `res/` — decoded resources (binary XML → text)
+- `original/signatures/` — auto-extracted META-INF + v2/v3 signing block
+
+### Recompile (full rebuild)
+
+```bash
+ApkToolKit recompile ./out/ SystemUI_modded.apk
+```
+
+Rebuilds an APK from a decompiled directory:
+- Reassembles each `smaliN/` directory into `classesN.dex`
+- Puts decoded resources back through `Apk::put` (text XML → binary XML)
+- Raw entries from `original/` preserved as-is
+- **Signatures restored by default** from `original/signatures/` (--no-sign to skip)
+
+### Multi-patch (patch multiple methods at once)
+
+```bash
+ApkToolKit multi-patch SystemUI.apk SystemUI_modded.apk \
+    --patch-body "Class#method=body" \
+    --patch-body "Class2#method2=file.smali"
+```
+
+### Other commands
+
+- `extract-entry` / `put-entry` — single APK/JAR entry
+- `extract-resource` / `put-resource` / `put-resource-all` — resources (binary XML decoded to text)
+- `extract-libs` — native libraries (.so)
+- `discover-method` / `discover-text` — find classes/methods/text in DEX
+- `extract-sig` / `sig-info` — META-INF signatures
+- `add-smali` / `add-smali-all` — add new smali classes as DEX entries
+- `extract-smali-class` / `extract-smali-all` — dump classes to smali files
+- `inject-smali-class` / `inject-smali-all` — inject edited smali back
+- `replace-bytes-global` — raw byte find/replace across all DEX entries
+
+See the CLI help (`ApkToolKit <command> --help`) for each command's options.
 
 ## Smali Editing
 
@@ -122,17 +185,15 @@ decompile/recompile the APK — only the methods/classes you touch are rewritten
 The smali editing lives in the `smali::Smali` library type, which the CLI commands use:
 
 - **view** — export a class or single method as smali
-- **patch** — replace one method's body (`--smali-file` or `--smali-body`)
+- **patch -p method** — replace one method's body (`--smali-file` or `--smali-body`)
 - **multi-patch** — patch several methods in a single rebuild pass
-- **replace-text** / **replace-text-class** / **replace-text-global** — scoped sed replacement
-- **insert-after** / **insert-before** — insert text at an anchor line
-- **remove-lines** — remove lines matching a pattern
-- **append-method** — append a new method to a class
+- **patch -p replace-text-class / replace-text-global** — scoped sed replacement
+- **patch -p insert-after / insert-before** — insert text at an anchor line
+- **patch -p remove-lines** — remove lines matching a pattern
+- **patch -p append-method** — append a new method to a class
 - **add-smali** / **add-smali-all** — add new smali classes as DEX entries
 - **extract-smali-class** / **extract-smali-all** — dump classes to smali files
 - **inject-smali-class** / **inject-smali-all** — inject edited smali back
-
-See the CLI help (`ApkToolKit <command> --help`) for each command's options.
 
 ### Smali quick reference
 
@@ -146,13 +207,17 @@ See the CLI help (`ApkToolKit <command> --help`) for each command's options.
 - **Field access**: `sget`/`sput` (static), `iget`/`iput` (instance), `sget-object`/`iput-object`, etc.
 - **Method invocation**: `invoke-virtual`, `invoke-static`, `invoke-direct`, `invoke-super`, `invoke-interface`, `invoke-virtual/range`, etc.
 
-## Other commands
+## Signature Handling
 
-- `extract-entry` / `put-entry` — single APK/JAR entry
-- `extract-resource` / `put-resource` / `put-resource-all` — resources (binary XML decoded to text)
-- `extract-libs` — native libraries (.so)
-- `discover-method` / `discover-text` — find classes/methods/text in DEX
-- `extract-sig` / `sig-info` — META-INF signatures
+Signatures are auto-restored on every mutating command (`patch`, `multi-patch`,
+`replace-text-global`, `replace-bytes-global`, `put-entry`, `add-smali`,
+`inject-smali-class`, `inject-smali-all`, `put-resource`, `put-resource-all`,
+`recompile`) unless `--no-sign` is passed.
+
+- Default: auto-extracts META-INF + v2/v3 signing block to a temp dir, restores after rebuild
+- `--sig-dir <dir>`: restore signatures from an explicit directory (e.g. from `extract-sig`)
+- `--no-sign`: output unsigned (no META-INF, no signing block)
+- `--keep-sig`: explicit flag for the default auto-restore behavior
 
 ## Testing
 
