@@ -39,6 +39,44 @@ pub struct Cli {
 
 #[derive(clap::Subcommand, Debug)]
 pub enum Commands {
+    /// Decompile an APK/JAR to a directory: smali/ classes per DEX file
+    /// (smali/, smali2/, smali3/ …), decoded resources under res/ and
+    /// AndroidManifest.xml, raw entries under original/.
+    #[command(name = "decompile")]
+    Decompile {
+        /// Input APK or JAR file.
+        input: String,
+
+        /// Output directory for the decompiled APK.
+        output_dir: String,
+
+        /// Skip smali extraction, only dump raw resources and entries.
+        #[arg(long)]
+        no_smali: bool,
+
+        /// Overwrite output directory if it exists.
+        #[arg(long)]
+        force: bool,
+    },
+
+    /// Recompile a decompiled directory back into an APK/JAR.
+    #[command(name = "recompile")]
+    Recompile {
+        /// Input decompiled directory.
+        input_dir: String,
+
+        /// Output APK or JAR file.
+        output: String,
+
+        /// Restore signatures from this directory instead of signing.
+        #[arg(long)]
+        sig_dir: Option<String>,
+
+        /// Do not sign (output will be unsigned).
+        #[arg(long)]
+        no_sign: bool,
+    },
+
     /// Inspect an APK: package, classes, signatures, META-INF info.
     #[command(name = "open")]
     Open {
@@ -443,43 +481,6 @@ pub enum Commands {
         output_dir: String,
     },
 
-    /// Decompile an APK/JAR to a directory: smali/ classes per DEX file
-    /// (smali/, smali2/, smali3/ …), decoded resources under res/ and
-    /// AndroidManifest.xml, raw entries under original/.
-    #[command(name = "decompile")]
-    Decompile {
-        /// Input APK or JAR file.
-        input: String,
-
-        /// Output directory for the decompiled APK.
-        output_dir: String,
-
-        /// Skip smali extraction, only dump raw resources and entries.
-        #[arg(long)]
-        no_smali: bool,
-
-        /// Overwrite output directory if it exists.
-        #[arg(long)]
-        force: bool,
-    },
-
-    /// Recompile a decompiled directory back into an APK/JAR.
-    #[command(name = "recompile")]
-    Recompile {
-        /// Input decompiled directory.
-        input_dir: String,
-
-        /// Output APK or JAR file.
-        output: String,
-
-        /// Restore signatures from this directory instead of signing.
-        #[arg(long)]
-        sig_dir: Option<String>,
-
-        /// Do not sign (output will be unsigned).
-        #[arg(long)]
-        no_sign: bool,
-    },
 }
 
 /// The kind of smali modification to apply with `patch -p <TYPE>`.
@@ -512,6 +513,10 @@ pub fn print_usage() {
     println!("Usage: ApkToolKit <command> [options]");
     println!();
     println!("Commands:");
+    println!("  decompile      Decompile an APK/JAR to a directory (smaliN/ per DEX + resources)");
+    println!("                 Auto-extracts signatures (META-INF + v2/v3 block) to original/signatures/");
+    println!("  recompile      Recompile a decompiled directory back into an APK/JAR");
+    println!("                 Restores signatures by default (--no-sign to skip)");
     println!("  open           Inspect an APK");
     println!("  view           View a class or method as smali/Java");
     println!("  patch -p method        Patch a method body (--smali-file or --smali-body)");
@@ -538,8 +543,4 @@ pub fn print_usage() {
     println!("  discover-method  Find which class contains a method");
     println!("  extract-sig    Extract META-INF signatures");
     println!("  sig-info       Show signature info");
-    println!("  decompile      Decompile an APK/JAR to a directory (smaliN/ per DEX + resources)");
-    println!("                 Auto-extracts signatures (META-INF + v2/v3 block) to original/signatures/");
-    println!("  recompile      Recompile a decompiled directory back into an APK/JAR");
-    println!("                 Restores signatures by default (--no-sign to skip)");
 }
