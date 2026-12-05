@@ -519,15 +519,7 @@ pub fn print_usage() {
     println!("                 Restores signatures by default (--no-sign to skip)");
     println!("  open           Inspect an APK");
     println!("  view           View a class or method as smali/Java");
-    println!("  patch -p method        Patch a method body (--smali-file or --smali-body)");
-    println!("  patch -p replace-text  Replace text inside a method body (scoped sed)");
-    println!("  patch -p insert-after  Insert text after an anchor line in a method");
-    println!("  patch -p insert-before Insert text before an anchor line in a method");
-    println!("  patch -p remove-lines  Remove lines matching a pattern in a method");
-    println!("  patch -p append-method Append a new method to a class");
-    println!("  patch -p replace-text-class  Replace text in all methods of a class");
-    println!("  patch -p replace-text-global  Replace text in all methods (global sed)");
-    println!("  patch --keep-sig       Restore original signatures (default, unless --no-sign)");
+    println!("  patch          Patch smali code (use -p/--patch-type to pick type)");
     println!("  multi-patch    Patch multiple methods at once (--patch / --patch-body)");
     println!("  replace-bytes-global  Raw byte find/replace across all DEX entries");
     println!("  extract-entry  Extract a single entry from an APK/JAR");
