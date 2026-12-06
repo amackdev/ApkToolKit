@@ -160,12 +160,6 @@ pub enum Commands {
         #[arg(long)]
         sig_dir: Option<String>,
 
-        /// Keep/restore original signatures (META-INF + v2/v3 block).
-        /// Default when --no-sign is not passed: auto-extracts before patching
-        /// and re-applies after.
-        #[arg(long)]
-        keep_sig: bool,
-
         /// Do not sign (output will be unsigned).
         #[arg(long)]
         no_sign: bool,
@@ -213,10 +207,6 @@ pub enum Commands {
         /// Restore signatures from this directory.
         #[arg(long)]
         sig_dir: Option<String>,
-
-        /// Keep/restore original signatures (auto-extract before, re-apply after).
-        #[arg(long)]
-        keep_sig: bool,
 
         /// Do not sign (output will be unsigned).
         #[arg(long)]

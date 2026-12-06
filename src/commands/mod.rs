@@ -52,7 +52,6 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
             pattern,
             method_decl,
             sig_dir,
-            keep_sig,
             no_sign,
         } => patch::run(
             &input,
@@ -69,7 +68,6 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
             pattern.as_deref(),
             method_decl.as_deref(),
             sig_dir.as_deref(),
-            keep_sig,
             no_sign,
         ),
         Commands::MultiPatch {
@@ -78,7 +76,6 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
             patch,
             patch_body,
             sig_dir,
-            keep_sig,
             no_sign,
         } => multi_patch::run(
             &input,
@@ -86,7 +83,6 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
             &patch,
             &patch_body,
             sig_dir.as_deref(),
-            keep_sig,
             no_sign,
         ),
         Commands::ReplaceBytesGlobal {
