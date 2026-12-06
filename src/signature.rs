@@ -63,17 +63,29 @@ pub fn restore_signatures<P: AsRef<Path>, Q: AsRef<Path>, R: AsRef<Path>>(
     let mut sig_files: Vec<(String, Vec<u8>)> = Vec::new();
     collect_sig_files(sig_dir, sig_dir, &mut sig_files)?;
 
+    // If the original APK had a v2/v3 signing block, skip ALL signature
+    // restoration. After the APK is modified (DEX patched, etc.), both v1
+    // (META-INF/CERT.* digests) and v2/v3 (content hash) signatures are
+    // cryptographically invalid. An invalid v2/v3 block causes PackageManager
+    // to fail with "Failed to collect certificates". Outputting unsigned is
+    // strictly better — PackageManager handles unsigned APKs better than ones
+    // with invalid signatures.
+    let block_path = sig_dir.join(SIGNING_BLOCK_FILE);
+    let had_v2v3 = block_path.exists();
+
     let mut file = File::open(source_apk).map_err(|e| crate::error::Error::Io(e))?;
     let mut apk = apkscope_core::apk::Apk::new(&mut file)
         .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
 
-    for (rel_name, data) in &sig_files {
-        if rel_name == SIGNING_BLOCK_FILE {
-            continue;
+    if !had_v2v3 {
+        for (rel_name, data) in &sig_files {
+            if rel_name == SIGNING_BLOCK_FILE {
+                continue;
+            }
+            let entry_name = format!("META-INF/{rel_name}");
+            apk.put_entry(&entry_name, data.clone())
+                .map_err(|e| crate::error::Error::Other(format!("Failed to put entry {entry_name}: {e}")))?;
         }
-        let entry_name = format!("META-INF/{rel_name}");
-        apk.put_entry(&entry_name, data.clone())
-            .map_err(|e| crate::error::Error::Other(format!("Failed to put entry {entry_name}: {e}")))?;
     }
 
     let temp_output = format!("{}.tmp", output_path.display());
@@ -86,15 +98,8 @@ pub fn restore_signatures<P: AsRef<Path>, Q: AsRef<Path>, R: AsRef<Path>>(
         out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
     }
 
-    // Restore the APK signing block (v2/v3) if present.
-    let block_path = sig_dir.join(SIGNING_BLOCK_FILE);
-    if block_path.exists() {
-        let block = fs::read(&block_path).map_err(|e| crate::error::Error::Io(e))?;
-        insert_signing_block(Path::new(&temp_output), &block, output_path)?;
-        let _ = fs::remove_file(&temp_output);
-    } else {
-        fs::rename(&temp_output, output_path).map_err(|e| crate::error::Error::Io(e))?;
-    }
+    // Do not re-insert the v2/v3 signing block — it's invalid after modification.
+    fs::rename(&temp_output, output_path).map_err(|e| crate::error::Error::Io(e))?;
 
     Ok(())
 }
@@ -156,6 +161,7 @@ fn read_signing_block_bytes(apk_path: &Path) -> Option<Vec<u8>> {
 }
 
 /// Insert a previously extracted APK signing block into an unsigned APK file.
+#[allow(dead_code)]
 fn insert_signing_block(source_apk: &Path, block: &[u8], output_path: &Path) -> Result<()> {
     let data = fs::read(source_apk).map_err(|e| crate::error::Error::Io(e))?;
     let idx = data
