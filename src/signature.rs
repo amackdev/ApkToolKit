@@ -77,7 +77,21 @@ pub fn restore_signatures<P: AsRef<Path>, Q: AsRef<Path>, R: AsRef<Path>>(
     let mut apk = apkscope_core::apk::Apk::new(&mut file)
         .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
 
-    if !had_v2v3 {
+    if had_v2v3 {
+        // Strip all invalid v1 signature entries. After DEX modification,
+        // META-INF/CERT.* digests no longer match. Keeping invalid v1
+        // signatures alongside a missing v2/v3 block still causes
+        // PackageManager to reject the APK.
+        for name in [
+            "META-INF/MANIFEST.MF",
+            "META-INF/CERT.RSA",
+            "META-INF/CERT.SF",
+            "META-INF/CERT.DSA",
+            "META-INF/CERT.EC",
+        ] {
+            let _ = apk.remove_entry(name);
+        }
+    } else {
         for (rel_name, data) in &sig_files {
             if rel_name == SIGNING_BLOCK_FILE {
                 continue;
