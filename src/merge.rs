@@ -381,6 +381,11 @@ pub fn pick_base(set: &[SplitApk]) -> Result<usize> {
 }
 
 #[cfg(test)]
+fn fuzz_rounds() -> usize {
+    std::env::var("ATK_FUZZ_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(400)
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use apkscope_core::table::{config, Entry, Package, Spec, StringPool, Table, Type};
@@ -718,9 +723,4 @@ mod tests {
             }
         }
     }
-}
-
-#[cfg(test)]
-fn fuzz_rounds() -> usize {
-    std::env::var("ATK_FUZZ_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(400)
 }

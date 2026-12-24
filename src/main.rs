@@ -24,6 +24,13 @@ fn main() -> ExitCode {
 
     match args.command {
         Some(cmd) => {
+            apktoolkit::set_quiet(args.quiet);
+            if let Some(path) = &args.output {
+                if let Err(e) = redirect_stdout(path) {
+                    eprintln!("error: cannot write output to {path}: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
             let global_opts = cli::GlobalOpts {
                 json: args.json,
                 quiet: args.quiet,
@@ -52,4 +59,21 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// `-o FILE`: everything the command prints to stdout goes to FILE instead (created or truncated).
+#[cfg(unix)]
+fn redirect_stdout(path: &str) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let file = std::fs::File::create(path)?;
+    // SAFETY: both descriptors are valid and open; dup2 only makes fd 1 refer to the file
+    if unsafe { libc::dup2(file.as_raw_fd(), 1) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn redirect_stdout(_path: &str) -> std::io::Result<()> {
+    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, "-o is not supported on this platform; redirect with > instead"))
 }

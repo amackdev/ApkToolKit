@@ -9,6 +9,7 @@ dependencies = [
  "apkscope-core",
  "assert_cmd",
  "clap",
+ "libc",
  "mimalloc",
  "predicates",
  "sha1",

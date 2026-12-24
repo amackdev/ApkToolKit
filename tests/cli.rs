@@ -79,3 +79,18 @@ fn replace_bytes_global_refuses_an_empty_pattern_and_fixes_the_header() {
     atk(dir.path()).args(["replace-bytes-global", apk.to_str().unwrap(), out.to_str().unwrap(), "Lt/A;", "Lt/B;", "--no-sign"]).assert().success();
     atk(dir.path()).args(["verify", out.to_str().unwrap()]).assert().success();
 }
+
+#[test]
+fn output_flag_writes_stdout_to_a_file_and_quiet_keeps_warnings() {
+    let dir = tempfile::tempdir().unwrap();
+    let apk = dir.path().join("a.apk");
+    make_apk(&apk);
+    let file = dir.path().join("report.txt");
+    atk(dir.path()).args(["-o", file.to_str().unwrap(), "sig-info", apk.to_str().unwrap()]).assert().success().stdout("");
+    assert!(std::fs::read_to_string(&file).unwrap().contains("v2/v3 signature"));
+    // an unwritable output path is an error, not a silent no-op
+    atk(dir.path()).args(["-o", "/nonexistent-dir/x.txt", "sig-info", apk.to_str().unwrap()]).assert().failure();
+    // -q does not hide the result "nothing matched"
+    let out = atk(dir.path()).args(["-q", "extract-resource", apk.to_str().unwrap(), "nothing", dir.path().join("r").to_str().unwrap()]).assert().success().get_output().clone();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no entries matching"));
+}

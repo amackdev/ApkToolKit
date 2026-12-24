@@ -52,10 +52,10 @@ pub fn run(input: &str, pattern: &str, output_dir: &str) -> Result<()> {
         out_file.write_all(&data).map_err(crate::error::Error::Io)?;
 
         extracted += 1;
-        eprintln!("extract-resource: extracted {path} -> {out_path:?}");
+        crate::progress!("extract-resource: extracted {path} -> {out_path:?}");
     }
 
-    eprintln!(
+    crate::progress!(
         "extract-resource: extracted {extracted} entr{} matching '{pattern}' into {output_dir}",
         if extracted == 1 { "y" } else { "ies" }
     );

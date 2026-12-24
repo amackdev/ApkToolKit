@@ -106,12 +106,18 @@ ApkToolKit patch SystemUI.apk SystemUI_modded.apk \
 
 ### Sign with your own key
 
+Editing commands write an unsigned APK (or restore saved signatures with `--sig-dir`). To sign the result, use `sign`:
+
 ```bash
-ApkToolKit patch SystemUI.apk SystemUI_signed.apk \
-    -p method --class com.android.systemui.StatusBar \
-    --method onCreate --smali-file onCreate.smali \
-    --sign --ks platform.jks --ks-alias platform
+ApkToolKit sign SystemUI_modded.apk SystemUI_signed.apk \
+    --keystore platform.jks --ks-pass env:KS_PASS --alias platform
+# or a PKCS#8 key and certificate:
+ApkToolKit sign in.apk out.apk --key platform.pk8 --cert platform.x509.pem
+# add --v1 for a JAR signature (Android 5-6)
+ApkToolKit verify SystemUI_signed.apk
 ```
+
+Passwords may be given as text, `env:NAME` or `file:PATH` (the last two keep them out of the process list). With no key options a key is created once in your config directory and reused.
 
 ### Patch types (`-p` / `--patch-type`)
 
@@ -171,7 +177,10 @@ ApkToolKit multi-patch SystemUI.apk SystemUI_modded.apk \
 - `discover-method` / `discover-text` — find classes/methods/text in DEX
 - `extract-sig` / `sig-info` — META-INF signatures
 - `merge-splits` — fold a split APK set (`.apks`/`.xapk`/`.apkm`/`.zip` bundle or a directory of `.apk` files) into one APK: config splits' libs, assets and resources are merged into the base, feature splits' code is appended, and the manifest's split-required flags are removed. Output is unsigned; run `verify`, then sign. Resource values that cannot be moved safely (styled text, resources the base does not define) are skipped and counted in the report.
-- `verify` — structural check of an APK (ZIP CRCs, DEX checksum/SHA-1, stored DEX 4-byte aligned, native libs 4096-aligned, v1/v2/v3 present); exits non-zero on failure, `--json` for machine-readable output
+- `verify` — checks an APK: ZIP CRCs, DEX checksum/SHA-1, stored DEX 4-byte aligned, native libs 4096-aligned, and the v1/v2/v3 signatures against the content; exits non-zero on failure, `--json` for machine-readable output
+- `sign` / `align` — sign an APK (v2 + v3, `--v1` optional) with a key or keystore; rewrite with zipalign-style alignment
+
+Global flags (before the command): `--json` (verify, merge-splits), `-q` (hide progress lines; warnings stay), `-o FILE` (write the command's stdout to FILE).
 - `add-smali` / `add-smali-all` — add new smali classes as DEX entries
 - `extract-smali-class` / `extract-smali-all` — dump classes to smali files
 - `inject-smali-class` / `inject-smali-all` — inject edited smali back

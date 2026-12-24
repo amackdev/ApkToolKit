@@ -86,7 +86,7 @@ mod tests {
     fn an_edit_is_repaired() {
         let smali = ".class public Lt/A;\n.super Ljava/lang/Object;\n\n.method public static f()I\n    .locals 1\n    const/16 v0, 0x1234\n    return v0\n.end method\n";
         let mut dex = crate::smali::assemble(&[smali], *b"035").unwrap();
-        let pos = dex.windows(4).position(|w| w == [0x07, 0x00, 0x12, 0x34]).or(Some(dex.len() - 1)).unwrap();
+        let pos = dex.windows(4).position(|w| w == [0x07, 0x00, 0x12, 0x34]).unwrap_or(dex.len() - 1);
         dex[pos] ^= 0xff; // some byte changes
         let stored = u32::from_le_bytes(dex[8..12].try_into().unwrap());
         assert_ne!(adler32(&dex[12..]), stored, "the edit really broke the checksum");

@@ -42,14 +42,14 @@ pub fn run(
         apk.put(entry_path, data.clone())
             .map_err(|e| crate::error::Error::Other(format!("Failed to put {entry_path}: {e}")))?;
         put_count += 1;
-        eprintln!("put-resource-all: put {entry_path}");
+        crate::progress!("put-resource-all: put {entry_path}");
     }
 
     let _edits = apk.edits()?;
 
     crate::output::write_apk(&mut apk, output, sig_dir)?;
 
-    eprintln!(
+    crate::progress!(
         "put-resource-all: put {put_count} entr{} into {output}",
         if put_count == 1 { "y" } else { "ies" }
     );

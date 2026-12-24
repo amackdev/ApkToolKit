@@ -210,7 +210,7 @@ fn replace_text_global_inline(
     }
 
     if candidate_classes.is_empty() {
-        eprintln!(
+        crate::progress!(
             "replace-text-global: text '{}' not found in any class — nothing patched",
             old
         );
@@ -220,7 +220,7 @@ fn replace_text_global_inline(
         return Ok(());
     }
 
-    eprintln!(
+    crate::progress!(
         "replace-text-global: {} class(es) contain target bytes — exporting smali",
         candidate_classes.len()
     );
@@ -292,7 +292,7 @@ fn replace_text_global_inline(
                 results.push((class_name, smali));
             }
         }
-        eprintln!(
+        crate::progress!(
             "replace-text-global: {} class(es) contain target text — modifying",
             hit_count
         );
@@ -300,7 +300,7 @@ fn replace_text_global_inline(
     };
 
     if modified.is_empty() {
-        eprintln!(
+        crate::progress!(
             "replace-text-global: text '{}' not found in any class — nothing patched",
             old
         );
@@ -400,14 +400,14 @@ pub(crate) fn apply_replace_text_global(
     }
 
     if candidate_classes.is_empty() {
-        eprintln!(
+        crate::progress!(
             "replace-text-global: text '{}' not found in any class — nothing patched",
             old
         );
         return Ok(());
     }
 
-    eprintln!(
+    crate::progress!(
         "replace-text-global: {} class(es) contain target bytes — exporting smali",
         candidate_classes.len()
     );
@@ -479,7 +479,7 @@ pub(crate) fn apply_replace_text_global(
                 results.push((class_name, smali));
             }
         }
-        eprintln!(
+        crate::progress!(
             "replace-text-global: {} class(es) contain target text — modifying",
             hit_count
         );
@@ -487,7 +487,7 @@ pub(crate) fn apply_replace_text_global(
     };
 
     if modified.is_empty() {
-        eprintln!(
+        crate::progress!(
             "replace-text-global: text '{}' not found in any class — nothing patched",
             old
         );
