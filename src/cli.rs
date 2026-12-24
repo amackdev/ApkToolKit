@@ -213,6 +213,20 @@ pub enum Commands {
         v1: bool,
     },
 
+    /// Convert one module of an Android App Bundle (.aab) into an APK: the manifest, every compiled XML and the resource table are
+    /// converted from protobuf to the binary formats Android installs; dex, assets, lib and root files are laid out as in an APK.
+    /// The result is unsigned (run `sign`). Only the one module is converted: the base by default.
+    #[command(name = "aab-to-apk")]
+    AabToApk {
+        /// The .aab file.
+        input: String,
+        /// Output APK.
+        output: String,
+        /// Module to convert.
+        #[arg(long, default_value = "base")]
+        module: String,
+    },
+
     /// Merge a split APK set (.apks/.xapk/.apkm/.zip bundle, or a directory of .apk files) into one APK: config splits' native
     /// libraries, assets and resources are folded into the base, feature splits' code is appended, and the split-required flags are
     /// removed from the manifest. The result is unsigned; use `verify` on it, then sign.

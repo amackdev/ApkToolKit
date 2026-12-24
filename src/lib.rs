@@ -12,6 +12,7 @@
 
 #![warn(clippy::all)]
 
+pub mod aab;
 pub mod apk;
 pub mod cli;
 pub mod commands;

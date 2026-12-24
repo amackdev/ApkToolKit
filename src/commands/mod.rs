@@ -23,6 +23,7 @@ mod put_resource_all;
 mod replace_bytes_global;
 mod sig_info;
 mod merge_splits;
+mod aab_to_apk;
 mod align;
 mod sign;
 mod verify;
@@ -112,6 +113,7 @@ pub fn run(cmd: Commands, global_opts: &GlobalOpts) -> Result<()> {
         Commands::ExtractSig { apk, output_dir } => extract_sig::run(&apk, &output_dir),
         Commands::SigInfo { apk } => sig_info::run(&apk),
         Commands::MergeSplits { input, output } => merge_splits::run(&input, &output, global_opts.json),
+        Commands::AabToApk { input, output, module } => aab_to_apk::run(&input, &output, &module, global_opts.json),
         Commands::Align { input, output } => align::run(&input, &output),
         Commands::Sign { input, output, key, cert, keystore, ks_pass, key_pass, alias, v1 } => sign::run(
             &input,
