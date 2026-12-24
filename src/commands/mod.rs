@@ -22,13 +22,14 @@ mod put_resource;
 mod put_resource_all;
 mod replace_bytes_global;
 mod sig_info;
+mod verify;
 mod view;
 
 use crate::cli::Commands;
 use crate::cli::GlobalOpts;
 use crate::error::Result;
 
-pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
+pub fn run(cmd: Commands, global_opts: &GlobalOpts) -> Result<()> {
     match cmd {
         Commands::Open { apk } => open::run(&apk),
         Commands::View {
@@ -107,6 +108,7 @@ pub fn run(cmd: Commands, _global_opts: &GlobalOpts) -> Result<()> {
         } => extract_entry::run(&input, &entry, &output),
         Commands::ExtractSig { apk, output_dir } => extract_sig::run(&apk, &output_dir),
         Commands::SigInfo { apk } => sig_info::run(&apk),
+        Commands::Verify { apk } => verify::run(&apk, global_opts.json),
         Commands::PutEntry {
             input,
             output,

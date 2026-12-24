@@ -170,6 +170,7 @@ ApkToolKit multi-patch SystemUI.apk SystemUI_modded.apk \
 - `extract-libs` — native libraries (.so)
 - `discover-method` / `discover-text` — find classes/methods/text in DEX
 - `extract-sig` / `sig-info` — META-INF signatures
+- `verify` — structural check of an APK (ZIP CRCs, DEX checksum/SHA-1, DEX stored + 4-byte aligned, native libs 4096-aligned, v1/v2/v3 present); exits non-zero on failure, `--json` for machine-readable output
 - `add-smali` / `add-smali-all` — add new smali classes as DEX entries
 - `extract-smali-class` / `extract-smali-all` — dump classes to smali files
 - `inject-smali-class` / `inject-smali-all` — inject edited smali back

@@ -175,6 +175,13 @@ pub enum Commands {
         output_dir: String,
     },
 
+    /// Check an APK is structurally sound: ZIP CRCs, DEX checksums, DEX/native-library alignment, signature schemes.
+    /// Exits non-zero if any check fails; use the global --json for machine-readable output.
+    Verify {
+        /// APK file.
+        apk: String,
+    },
+
     /// Show META-INF signature info.
     #[command(name = "sig-info")]
     SigInfo {
