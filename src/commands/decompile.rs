@@ -138,7 +138,9 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
                     Ok(classes) => {
                         for (java_name, smali) in classes {
                             let rel_path = java_name.replace('.', "/");
-                            let smali_path = smali_dir.join(format!("{rel_path}.smali"));
+                            let Some(smali_path) = crate::fsutil::safe_join_or_warn("decompile", &smali_dir, &format!("{rel_path}.smali")) else {
+                                continue;
+                            };
                             if let Some(parent) = smali_path.parent() {
                                 fs::create_dir_all(parent)
                                     .map_err(|e| crate::error::Error::Io(e))?;
@@ -201,7 +203,9 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
                 .file(name)
                 .map_err(|e| crate::error::Error::Other(format!("Failed to read {name}: {e}")))?
                 .ok_or_else(|| crate::error::Error::Other(format!("Entry not found: {name}")))?;
-            let dest = out.join(name);
+            let Some(dest) = crate::fsutil::safe_join_or_warn("decompile", &out, name) else {
+                continue;
+            };
             if let Some(parent) = dest.parent() {
                 fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
             }
@@ -245,7 +249,9 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
 fn write_raw_entry(out: &PathBuf, name: &str, data: &[u8]) -> Result<()> {
     let original_dir = out.join(ORIGINAL_DIR);
     fs::create_dir_all(&original_dir).map_err(|e| crate::error::Error::Io(e))?;
-    let dest = original_dir.join(name);
+    let Some(dest) = crate::fsutil::safe_join_or_warn("decompile", &original_dir, name) else {
+        return Ok(());
+    };
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
     }

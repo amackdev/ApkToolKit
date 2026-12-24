@@ -38,9 +38,11 @@ pub fn run(input: &str, output_dir: &str) -> Result<usize> {
                     let smali = Smali::export(&mut apk, class_name)?;
 
                     let rel_path = class_name.replace('.', "/");
-                    let smali_path = format!("{output_dir}/{rel_path}.smali");
+                    let Some(smali_path) = crate::fsutil::safe_join_or_warn("extract-smali-all", std::path::Path::new(&output_dir), &format!("{rel_path}.smali")) else {
+                        continue;
+                    };
 
-                    if let Some(parent) = std::path::Path::new(&smali_path).parent() {
+                    if let Some(parent) = smali_path.parent() {
                         std::fs::create_dir_all(parent)
                             .map_err(|e| crate::error::Error::Io(e))?;
                     }

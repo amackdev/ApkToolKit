@@ -39,7 +39,9 @@ pub fn run(input: &str, pattern: &str, output_dir: &str) -> Result<()> {
             .ok_or_else(|| crate::error::Error::Other(format!("Entry not found: {path}")))?;
 
         // Preserve the directory structure relative to output_dir.
-        let out_path = Path::new(output_dir).join(path);
+        let Some(out_path) = crate::fsutil::safe_join_or_warn("extract-resource", Path::new(output_dir), path) else {
+            continue;
+        };
 
         if let Some(parent) = out_path.parent() {
             fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;

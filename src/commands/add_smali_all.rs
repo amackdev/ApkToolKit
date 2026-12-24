@@ -30,7 +30,9 @@ pub fn run(input: &str, output: &str, smali_path: &str, sig_dir: Option<&str>) -
             if name.ends_with(".smali") && !entry.is_dir() {
                 let mut buf = String::new();
                 entry.read_to_string(&mut buf).map_err(|e| crate::error::Error::Io(e))?;
-                let out_path = temp_dir.join(&name);
+                let Some(out_path) = crate::fsutil::safe_join_or_warn("add-smali-all", &temp_dir, &name) else {
+                    continue;
+                };
                 if let Some(parent) = out_path.parent() {
                     fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
                 }

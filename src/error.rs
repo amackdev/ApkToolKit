@@ -41,6 +41,10 @@ pub enum Error {
     #[error("Rebuild error: {0}")]
     Rebuild(String),
 
+    /// A name taken from an archive or DEX file would write outside the output directory.
+    #[error("Unsafe path {0}")]
+    UnsafePath(String),
+
     /// Signing error.
     #[error("Signing error: {0}")]
     Signing(String),

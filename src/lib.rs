@@ -16,6 +16,7 @@ pub mod apk;
 pub mod cli;
 pub mod commands;
 pub mod error;
+pub mod fsutil;
 pub mod signature;
 pub mod smali;
 

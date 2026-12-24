@@ -28,7 +28,9 @@ pub fn extract_signatures<P: AsRef<Path>, Q: AsRef<Path>>(
         }
 
         if name.starts_with("META-INF/") {
-            let out_path = output_dir.as_ref().join(name.trim_start_matches("META-INF/"));
+            let Some(out_path) = crate::fsutil::safe_join_or_warn("extract-sig", output_dir.as_ref(), name.trim_start_matches("META-INF/")) else {
+                continue;
+            };
             if let Some(parent) = out_path.parent() {
                 fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
             }
