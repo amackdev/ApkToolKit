@@ -175,6 +175,44 @@ pub enum Commands {
         output_dir: String,
     },
 
+    /// Rewrite an APK with stored entries aligned like zipalign (4 bytes; native libraries 4096). Signatures are dropped: `sign` next.
+    Align {
+        /// Input APK.
+        input: String,
+        /// Output APK.
+        output: String,
+    },
+
+    /// Sign an APK with v2 + v3 (and with --v1, v1) signatures. Key: --key/--cert (PKCS#8 + X.509), or --keystore (JKS/PKCS#12), or
+    /// with neither, a default key created once in your config directory. Passwords: text, `env:NAME`, `file:PATH`.
+    Sign {
+        /// Input APK (existing signatures are replaced).
+        input: String,
+        /// Output APK.
+        output: String,
+        /// PKCS#8 private key (PEM or DER); needs --cert.
+        #[arg(long)]
+        key: Option<String>,
+        /// X.509 certificate (PEM or DER); needs --key.
+        #[arg(long)]
+        cert: Option<String>,
+        /// JKS or PKCS#12 keystore.
+        #[arg(long)]
+        keystore: Option<String>,
+        /// Keystore password (text, env:NAME or file:PATH).
+        #[arg(long = "ks-pass")]
+        ks_pass: Option<String>,
+        /// Key password if different from the keystore's.
+        #[arg(long = "key-pass")]
+        key_pass: Option<String>,
+        /// Key alias (default: the only key).
+        #[arg(long)]
+        alias: Option<String>,
+        /// Also write a v1 (JAR) signature, for Android 5-6.
+        #[arg(long)]
+        v1: bool,
+    },
+
     /// Merge a split APK set (.apks/.xapk/.apkm/.zip bundle, or a directory of .apk files) into one APK: config splits' native
     /// libraries, assets and resources are folded into the base, feature splits' code is appended, and the split-required flags are
     /// removed from the manifest. The result is unsigned; use `verify` on it, then sign.

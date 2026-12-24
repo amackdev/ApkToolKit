@@ -23,6 +23,8 @@ mod put_resource_all;
 mod replace_bytes_global;
 mod sig_info;
 mod merge_splits;
+mod align;
+mod sign;
 mod verify;
 mod view;
 
@@ -110,6 +112,12 @@ pub fn run(cmd: Commands, global_opts: &GlobalOpts) -> Result<()> {
         Commands::ExtractSig { apk, output_dir } => extract_sig::run(&apk, &output_dir),
         Commands::SigInfo { apk } => sig_info::run(&apk),
         Commands::MergeSplits { input, output } => merge_splits::run(&input, &output, global_opts.json),
+        Commands::Align { input, output } => align::run(&input, &output),
+        Commands::Sign { input, output, key, cert, keystore, ks_pass, key_pass, alias, v1 } => sign::run(
+            &input,
+            &output,
+            &sign::SignArgs { key: key.as_deref(), cert: cert.as_deref(), keystore: keystore.as_deref(), ks_pass: ks_pass.as_deref(), key_pass: key_pass.as_deref(), alias: alias.as_deref(), v1 },
+        ),
         Commands::Verify { apk } => verify::run(&apk, global_opts.json),
         Commands::PutEntry {
             input,

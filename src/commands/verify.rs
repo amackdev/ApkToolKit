@@ -75,6 +75,13 @@ pub fn verify_apk(apk: &str) -> Result<Vec<Check>> {
         ok: true,
         detail: if schemes.is_empty() { "none (unsigned)".into() } else { schemes.join(", ") },
     });
+    // the cryptographic check of the signatures that are there: digests of the content against what was signed
+    if info.has_v1 || info.has_v2 || info.has_v3 {
+        match apkscope_core::apksign::verify(apk) {
+            Ok(lines) => checks.push(Check { name: "signature verification".into(), ok: !lines.iter().any(|l| l.contains("FAILED")), detail: lines.join("; ") }),
+            Err(e) => checks.push(Check { name: "signature verification".into(), ok: false, detail: crate::output::error_chain(&e) }),
+        }
+    }
     Ok(checks)
 }
 
