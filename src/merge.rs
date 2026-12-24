@@ -114,7 +114,7 @@ fn take_budget(total: &mut u64, size: u64, what: &str) -> Result<()> {
 
 // ---------- manifest ----------
 
-fn attr_name<'a>(doc: &'a xml::Document, name: u32) -> &'a str {
+fn attr_name(doc: &xml::Document, name: u32) -> &str {
     doc.strings.strings.get(name as usize).map_or("", String::as_str)
 }
 

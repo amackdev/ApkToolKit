@@ -30,15 +30,34 @@ pub fn run(
     let mut apk = Apk::open(input)?;
     let dex_entries = apk.dex()?;
 
-    for (dex_name, dex_bytes) in &dex_entries {
-        let mut modified = dex_bytes.clone();
-        if replace_all(&mut modified, &old, &new) == 0 {
-            continue;
+    // Each DEX file is independent: search, replace and re-hash them on a few threads. Results come back in input order.
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 4);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results = std::sync::Mutex::new(vec![None; dex_entries.len()]);
+    std::thread::scope(|scope| {
+        for _ in 0..workers.min(dex_entries.len().max(1)) {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some((_, bytes)) = dex_entries.get(i) else { break };
+                let mut modified = bytes.clone();
+                let out = if replace_all(&mut modified, &old, &new) == 0 {
+                    None
+                } else {
+                    // the edit invalidated the header's checksum and signature
+                    crate::dexfix::fix_header(&mut modified);
+                    Some(modified)
+                };
+                results.lock().unwrap_or_else(|e| e.into_inner())[i] = out;
+            });
         }
-        // the edit invalidated the header's checksum and signature
-        crate::dexfix::fix_header(&mut modified);
-        apk.put_entry(dex_name, modified)
-            .map_err(|e| Error::Other(format!("Failed to put DEX entry {dex_name}: {e}")))?;
+    });
+    let edited = results.into_inner().unwrap_or_else(|e| e.into_inner());
+    let _: &Vec<Option<Vec<u8>>> = &edited;
+    for ((dex_name, _), modified) in dex_entries.iter().zip(edited) {
+        if let Some(modified) = modified {
+            apk.put_entry(dex_name, modified)
+                .map_err(|e| Error::Other(format!("Failed to put DEX entry {dex_name}: {e}")))?;
+        }
     }
 
     apk.edits()?;
@@ -77,7 +96,7 @@ fn hex_digit(b: u8) -> Option<u8> {
 /// Decode a string of ASCII hex digit pairs; `None` if it has anything else or an odd length.
 fn decode_hex_pairs(s: &str) -> Option<Vec<u8>> {
     let bytes = s.as_bytes();
-    if bytes.is_empty() || bytes.len() % 2 != 0 {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(2) {
         return None;
     }
     bytes

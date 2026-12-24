@@ -31,7 +31,7 @@ pub fn run(input: &str, output_dir: &str) -> Result<()> {
         .filter(|n| n.split('/').count() == 3)
         .collect();
 
-    fs::create_dir_all(output_dir).map_err(|e| crate::error::Error::Io(e))?;
+    fs::create_dir_all(output_dir).map_err(crate::error::Error::Io)?;
 
     let mut count = 0u64;
     for name in lib_entries {
@@ -44,14 +44,14 @@ pub fn run(input: &str, output_dir: &str) -> Result<()> {
             continue;
         };
         if let Some(dest_dir) = dest_path.parent() {
-            fs::create_dir_all(dest_dir).map_err(|e| crate::error::Error::Io(e))?;
+            fs::create_dir_all(dest_dir).map_err(crate::error::Error::Io)?;
         }
 
         let data = apk.read(&name).ok_or_else(|| {
             crate::error::Error::Other(format!("Failed to read entry {name}"))
         })?;
 
-        fs::write(&dest_path, &data).map_err(|e| crate::error::Error::Io(e))?;
+        fs::write(&dest_path, &data).map_err(crate::error::Error::Io)?;
         count += 1;
     }
 

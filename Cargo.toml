@@ -50,7 +50,7 @@ no-default-features = []
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
+panic = "unwind" # a malformed input that trips a bug must end as "error: ..." (see main), not abort the whole process
 
 [profile.dev]
 opt-level = 2

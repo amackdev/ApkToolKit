@@ -14,14 +14,14 @@ pub fn extract_signatures<P: AsRef<Path>, Q: AsRef<Path>>(
     apk_path: P,
     output_dir: Q,
 ) -> Result<Vec<String>> {
-    let file = File::open(apk_path.as_ref()).map_err(|e| crate::error::Error::Io(e))?;
-    let mut zip = zip::ZipArchive::new(file).map_err(|e| crate::error::Error::Zip(e))?;
+    let file = File::open(apk_path.as_ref()).map_err(crate::error::Error::Io)?;
+    let mut zip = zip::ZipArchive::new(file).map_err(crate::error::Error::Zip)?;
 
-    fs::create_dir_all(output_dir.as_ref()).map_err(|e| crate::error::Error::Io(e))?;
+    fs::create_dir_all(output_dir.as_ref()).map_err(crate::error::Error::Io)?;
 
     let mut extracted = Vec::new();
     for i in 0..zip.len() {
-        let mut entry = zip.by_index(i).map_err(|e| crate::error::Error::Zip(e))?;
+        let mut entry = zip.by_index(i).map_err(crate::error::Error::Zip)?;
         let name = entry.name().to_owned();
 
         if name.ends_with('/') {
@@ -33,11 +33,11 @@ pub fn extract_signatures<P: AsRef<Path>, Q: AsRef<Path>>(
                 continue;
             };
             if let Some(parent) = out_path.parent() {
-                fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
+                fs::create_dir_all(parent).map_err(crate::error::Error::Io)?;
             }
 
-            let mut out_file = File::create(&out_path).map_err(|e| crate::error::Error::Io(e))?;
-            std::io::copy(&mut entry, &mut out_file).map_err(|e| crate::error::Error::Io(e))?;
+            let mut out_file = File::create(&out_path).map_err(crate::error::Error::Io)?;
+            std::io::copy(&mut entry, &mut out_file).map_err(crate::error::Error::Io)?;
 
             extracted.push(name);
         }
@@ -46,7 +46,7 @@ pub fn extract_signatures<P: AsRef<Path>, Q: AsRef<Path>>(
     // Also extract the APK signing block (v2/v3) if present.
     if let Some(block) = read_signing_block_bytes(apk_path.as_ref()) {
         let out_path = output_dir.as_ref().join(SIGNING_BLOCK_FILE);
-        fs::write(&out_path, &block).map_err(|e| crate::error::Error::Io(e))?;
+        fs::write(&out_path, &block).map_err(crate::error::Error::Io)?;
         extracted.push(format!("APK signing block ({SIGNING_BLOCK_FILE})"));
     }
 
@@ -66,7 +66,7 @@ pub fn restore_signatures<P: AsRef<Path>, Q: AsRef<Path>, R: AsRef<Path>>(
     let mut sig_files: Vec<(String, Vec<u8>)> = Vec::new();
     collect_sig_files(sig_dir, sig_dir, &mut sig_files)?;
 
-    let mut file = File::open(source_apk).map_err(|e| crate::error::Error::Io(e))?;
+    let mut file = File::open(source_apk).map_err(crate::error::Error::Io)?;
     let mut apk = apkscope_core::apk::Apk::new(&mut file)
         .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
 
@@ -115,10 +115,10 @@ fn collect_sig_files(
     dir: &Path,
     files: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
-        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+    for entry in fs::read_dir(dir).map_err(crate::error::Error::Io)? {
+        let entry = entry.map_err(crate::error::Error::Io)?;
         let path = entry.path();
-        let kind = entry.file_type().map_err(|e| crate::error::Error::Io(e))?;
+        let kind = entry.file_type().map_err(crate::error::Error::Io)?;
 
         if kind.is_symlink() {
             continue; // a link to a parent directory would recurse forever, a link to a file could pull in unrelated data
@@ -128,10 +128,10 @@ fn collect_sig_files(
         } else {
             let rel = path
                 .strip_prefix(base_dir)
-                .map_err(|e| crate::error::Error::Path(e))?
+                .map_err(crate::error::Error::Path)?
                 .to_string_lossy()
                 .replace('\\', "/");
-            let data = fs::read(&path).map_err(|e| crate::error::Error::Io(e))?;
+            let data = fs::read(&path).map_err(crate::error::Error::Io)?;
             files.push((rel.to_string(), data));
         }
     }
@@ -309,6 +309,12 @@ impl MetaInfInfo {
     }
 }
 
+impl Default for MetaInfInfo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Inspect META-INF of an APK.
 pub fn inspect_meta_inf<P: AsRef<Path>>(apk_path: P) -> Result<MetaInfInfo> {
     let entries = list_meta_inf_entries(&apk_path)?;
@@ -318,8 +324,7 @@ pub fn inspect_meta_inf<P: AsRef<Path>>(apk_path: P) -> Result<MetaInfInfo> {
 
     for entry in &entries {
         let upper = entry.to_uppercase();
-        if upper.starts_with("META-INF/") {
-            let rest = &upper[9..];
+        if let Some(rest) = upper.strip_prefix("META-INF/") {
             if rest == "MANIFEST.MF" || rest.ends_with(".SF") || rest.ends_with(".RSA") {
                 info.has_v1 = true;
             }
@@ -354,12 +359,12 @@ pub fn format_meta_inf_info(info: &MetaInfInfo) -> String {
 
 /// List the original META-INF signature entries from an APK.
 pub fn list_meta_inf_entries<P: AsRef<Path>>(apk_path: P) -> Result<Vec<String>> {
-    let file = File::open(apk_path.as_ref()).map_err(|e| crate::error::Error::Io(e))?;
-    let mut zip = zip::ZipArchive::new(file).map_err(|e| crate::error::Error::Zip(e))?;
+    let file = File::open(apk_path.as_ref()).map_err(crate::error::Error::Io)?;
+    let mut zip = zip::ZipArchive::new(file).map_err(crate::error::Error::Zip)?;
 
     let mut meta_inf = Vec::new();
     for i in 0..zip.len() {
-        let entry = zip.by_index(i).map_err(|e| crate::error::Error::Zip(e))?;
+        let entry = zip.by_index(i).map_err(crate::error::Error::Zip)?;
         let name = entry.name().to_owned();
         if name.starts_with("META-INF/") {
             meta_inf.push(name);

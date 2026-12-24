@@ -64,9 +64,7 @@ pub fn run(
     for op in &patches {
         if op.patch_type == PatchType::ReplaceTextGlobal {
             let new = op.payload_b.as_deref().ok_or_else(|| {
-                crate::error::Error::Other(format!(
-                    "replace-text-global requires payload_b (new)"
-                ))
+                crate::error::Error::Other("replace-text-global requires payload_b (new)".to_string())
             })?;
             apply_replace_text_global(&mut apk, input, &op.payload_a, new)?;
         }
@@ -101,7 +99,7 @@ pub fn run(
     }
     let _edits = apk.edits()?;
 
-    write_output(&mut apk, input, output, sig_dir.as_deref(), no_sign)
+    write_output(&mut apk, input, output, sig_dir, no_sign)
 }
 
 /// Parse a `Class#method=payload` spec into a PatchOp.
@@ -147,10 +145,10 @@ fn parse_spec(spec: &str, default_type: PatchType, is_body: bool) -> Result<Patc
         let mut buf = String::new();
         std::io::stdin()
             .read_to_string(&mut buf)
-            .map_err(|e| crate::error::Error::Io(e))?;
+            .map_err(crate::error::Error::Io)?;
         buf
     } else {
-        fs::read_to_string(payload).map_err(|e| crate::error::Error::Io(e))?
+        fs::read_to_string(payload).map_err(crate::error::Error::Io)?
     };
 
     // For two-payload types, payload may contain "a|b" separated by '|'

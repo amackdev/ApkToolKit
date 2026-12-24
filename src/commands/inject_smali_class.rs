@@ -14,7 +14,7 @@ pub fn run(
 ) -> Result<()> {
     let sig_dir = if no_sign { None } else { sig_dir };
 
-    let smali_text = std::fs::read_to_string(smali_file).map_err(|e| crate::error::Error::Io(e))?;
+    let smali_text = std::fs::read_to_string(smali_file).map_err(crate::error::Error::Io)?;
 
     let mut apk = Apk::open(input)?;
     let smali = Smali::from_text(smali_text);

@@ -63,8 +63,8 @@ fn collect_files(
     root: &Path,
     sources: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
-        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+    for entry in fs::read_dir(dir).map_err(crate::error::Error::Io)? {
+        let entry = entry.map_err(crate::error::Error::Io)?;
         let path = entry.path();
         if path.is_dir() {
             collect_files(&path, root, sources)?;
@@ -74,7 +74,7 @@ fn collect_files(
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .to_string();
-            let data = fs::read(&path).map_err(|e| crate::error::Error::Io(e))?;
+            let data = fs::read(&path).map_err(crate::error::Error::Io)?;
             sources.push((rel_path, data));
         }
     }

@@ -33,9 +33,9 @@ pub fn run(input: &str, output: &str, json: bool) -> Result<()> {
 
     if json {
         println!(
-            "{{\"output\":{},\"base\":{},\"splits\":{},\"files_added\":{},\"files_conflicting\":{},\"dex_added\":{},\"values_added\":{},\"values_skipped\":{},\"warnings\":{}}}",
+            "{{\"output\":{},\"base\":{},\"splits\":{},\"files_added\":{},\"files_conflicting\":{},\"dex_added\":{},\"values_added\":{},\"values_skipped\":{},\"warnings\":[{}]}}",
             jstr(output), jstr(&base.name), splits.len(), stats.files_added, stats.files_conflicting, stats.dex_added, stats.values_added, stats.values_skipped,
-            format!("[{}]", stats.warnings.iter().map(|w| jstr(w)).collect::<Vec<_>>().join(","))
+            stats.warnings.iter().map(|w| jstr(w)).collect::<Vec<_>>().join(",")
         );
     } else {
         println!("Merged {} split(s) into base {} (unsigned, no signatures).", splits.len(), base.name);

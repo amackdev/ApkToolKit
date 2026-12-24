@@ -29,10 +29,20 @@ fn main() -> ExitCode {
                 quiet: args.quiet,
                 output: args.output.clone(),
             };
-            match commands::run(cmd, &global_opts) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(e) => {
+            // A bug triggered by hostile input must not take the caller (a build script) down with an abort or a backtrace:
+            // report it like any other error.
+            if std::env::var_os("ATK_DEBUG").is_none() {
+                std::panic::set_hook(Box::new(|_| {}));
+            }
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| commands::run(cmd, &global_opts)));
+            match result {
+                Ok(Ok(())) => ExitCode::SUCCESS,
+                Ok(Err(e)) => {
                     eprintln!("error: {e}");
+                    ExitCode::FAILURE
+                }
+                Err(_) => {
+                    eprintln!("error: internal error while processing the input (this is a bug; the file may be malformed)");
                     ExitCode::FAILURE
                 }
             }

@@ -60,7 +60,7 @@ pub fn run(
     // Start from an empty in-memory ZIP so every entry comes from the directory.
     let empty = empty_zip();
     let temp_zip = std::env::temp_dir().join(format!("apktoolkit_empty_{}.zip", std::process::id()));
-    fs::write(&temp_zip, &empty).map_err(|e| crate::error::Error::Io(e))?;
+    fs::write(&temp_zip, &empty).map_err(crate::error::Error::Io)?;
     let mut apk = Apk::open(&temp_zip)
         .map_err(|e| crate::error::Error::Other(format!("Failed to create empty APK: {e}")))?;
     let _ = fs::remove_file(&temp_zip);
@@ -77,11 +77,11 @@ pub fn run(
     // Phase 2: smali directories → reassemble into DEX files (smali/, smali2/, …)
     let mut smali_dirs: Vec<(PathBuf, String)> = Vec::new();
     if in_dir.is_dir() {
-        for entry in fs::read_dir(&in_dir).map_err(|e| crate::error::Error::Io(e))? {
-            let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+        for entry in fs::read_dir(&in_dir).map_err(crate::error::Error::Io)? {
+            let entry = entry.map_err(crate::error::Error::Io)?;
             let path = entry.path();
             if path.is_dir() {
-                let dir_name = path.file_name().unwrap().to_string_lossy().to_string();
+                let Some(dir_name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
                 if dir_name == "smali" {
                     smali_dirs.push((path, "classes.dex".to_string()));
                 } else if let Some(rest) = dir_name.strip_prefix("smali") {
@@ -151,7 +151,7 @@ pub fn run(
         if rel.starts_with("smali") {
             continue; // handled in phase 2
         }
-        let data = fs::read(&path).map_err(|e| crate::error::Error::Io(e))?;
+        let data = fs::read(&path).map_err(crate::error::Error::Io)?;
         apk.put(&rel, data)
             .map_err(|e| crate::error::Error::Other(format!("Failed to put resource {rel}: {e}")))?;
     }
@@ -176,13 +176,13 @@ fn collect_smali(
     base: &Path,
     out: &mut Vec<(PathBuf, String)>,
 ) -> Result<()> {
-    for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
-        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+    for entry in fs::read_dir(dir).map_err(crate::error::Error::Io)? {
+        let entry = entry.map_err(crate::error::Error::Io)?;
         let path = entry.path();
         if path.is_dir() {
             collect_smali(&path, base, out)?;
         } else if path.extension().and_then(|e| e.to_str()) == Some("smali") {
-            let text = fs::read_to_string(&path).map_err(|e| crate::error::Error::Io(e))?;
+            let text = fs::read_to_string(&path).map_err(crate::error::Error::Io)?;
             let rel = path
                 .strip_prefix(base)
                 .unwrap_or(&path)
@@ -199,11 +199,11 @@ fn collect_smali(
 /// Collect resource files (AndroidManifest.xml and everything under res/).
 /// `root` is the decompile output directory; all paths are made relative to it.
 fn collect_resource_files(root: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
-        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+    for entry in fs::read_dir(dir).map_err(crate::error::Error::Io)? {
+        let entry = entry.map_err(crate::error::Error::Io)?;
         let path = entry.path();
         if path.is_dir() {
-            let dir_name = path.file_name().unwrap().to_string_lossy().to_string();
+            let Some(dir_name) = path.file_name().map(|n| n.to_string_lossy().to_string()) else { continue };
             if dir_name == "original" || dir_name.starts_with("smali") {
                 continue;
             }
@@ -230,8 +230,8 @@ fn copy_dir_recursive(
     apk: &mut Apk,
     dex_versions: &mut Vec<(String, [u8; 3])>,
 ) -> Result<()> {
-    for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
-        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+    for entry in fs::read_dir(dir).map_err(crate::error::Error::Io)? {
+        let entry = entry.map_err(crate::error::Error::Io)?;
         let path = entry.path();
 
         if path.is_dir() {
@@ -249,7 +249,7 @@ fn copy_dir_recursive(
             .unwrap_or(&path)
             .to_string_lossy()
             .replace('\\', "/");
-        let data = fs::read(&path).map_err(|e| crate::error::Error::Io(e))?;
+        let data = fs::read(&path).map_err(crate::error::Error::Io)?;
 
         if name.starts_with("classes") && name.ends_with(".dex") {
             dex_versions.push((name.clone(), dex_version_from_raw(&data)));

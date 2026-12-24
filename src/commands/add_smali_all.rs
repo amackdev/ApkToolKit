@@ -20,22 +20,22 @@ pub fn run(input: &str, output: &str, smali_path: &str, sig_dir: Option<&str>) -
         Path::new(smali_path).to_path_buf()
     } else if smali_path.ends_with(".zip") {
         temp_dir = std::env::temp_dir().join(format!("add_smali_all_{}", std::process::id()));
-        fs::create_dir_all(&temp_dir).map_err(|e| crate::error::Error::Io(e))?;
-        let file = fs::File::open(smali_path).map_err(|e| crate::error::Error::Io(e))?;
-        let mut zip = zip::ZipArchive::new(file).map_err(|e| crate::error::Error::Zip(e))?;
+        fs::create_dir_all(&temp_dir).map_err(crate::error::Error::Io)?;
+        let file = fs::File::open(smali_path).map_err(crate::error::Error::Io)?;
+        let mut zip = zip::ZipArchive::new(file).map_err(crate::error::Error::Zip)?;
         for i in 0..zip.len() {
-            let mut entry = zip.by_index(i).map_err(|e| crate::error::Error::Zip(e))?;
+            let mut entry = zip.by_index(i).map_err(crate::error::Error::Zip)?;
             let name = entry.name().to_owned();
             if name.ends_with(".smali") && !entry.is_dir() {
                 let mut buf = String::new();
-                entry.read_to_string(&mut buf).map_err(|e| crate::error::Error::Io(e))?;
+                entry.read_to_string(&mut buf).map_err(crate::error::Error::Io)?;
                 let Some(out_path) = crate::fsutil::safe_join_or_warn("add-smali-all", &temp_dir, &name) else {
                     continue;
                 };
                 if let Some(parent) = out_path.parent() {
-                    fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
+                    fs::create_dir_all(parent).map_err(crate::error::Error::Io)?;
                 }
-                fs::write(&out_path, &buf).map_err(|e| crate::error::Error::Io(e))?;
+                fs::write(&out_path, &buf).map_err(crate::error::Error::Io)?;
             }
         }
         temp_dir
@@ -46,13 +46,13 @@ pub fn run(input: &str, output: &str, smali_path: &str, sig_dir: Option<&str>) -
     };
 
     fn collect(dir: &Path, base: &Path, out: &mut Vec<(String, String)>) -> Result<()> {
-        for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
-            let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+        for entry in fs::read_dir(dir).map_err(crate::error::Error::Io)? {
+            let entry = entry.map_err(crate::error::Error::Io)?;
             let path = entry.path();
             if path.is_dir() {
                 collect(&path, base, out)?;
             } else if path.extension().and_then(|e| e.to_str()) == Some("smali") {
-                let text = std::fs::read_to_string(&path).map_err(|e| crate::error::Error::Io(e))?;
+                let text = std::fs::read_to_string(&path).map_err(crate::error::Error::Io)?;
                 out.push((
                     path.strip_prefix(base)
                         .unwrap_or(&path)
@@ -155,15 +155,13 @@ pub fn run(input: &str, output: &str, smali_path: &str, sig_dir: Option<&str>) -
                 })?;
             }
             Err(_) => {
-                let mut n = max_dex + 1;
-                for src in &leftover {
+                for (n, src) in (max_dex + 1..).zip(leftover.iter()) {
                     let dex_bytes = smali::assemble(&[src.as_str()], dex_version)
                         .map_err(|e| crate::error::Error::Other(format!("Smali assemble error: {e}")))?;
                     let name = format!("classes{}.dex", n);
                     apk.put_entry(&name, dex_bytes).map_err(|e| {
                         crate::error::Error::Other(format!("Failed to put entry {name}: {e}"))
                     })?;
-                    n += 1;
                 }
             }
         }

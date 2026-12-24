@@ -26,10 +26,10 @@ fn read_body(smali_file: Option<&str>, smali_body: Option<&str>) -> Result<Strin
                 let mut buf = String::new();
                 std::io::stdin()
                     .read_to_string(&mut buf)
-                    .map_err(|e| Error::Io(e))?;
+                    .map_err(Error::Io)?;
                 Ok(buf)
             } else {
-                fs::read_to_string(smali_file).map_err(|e| Error::Io(e))
+                fs::read_to_string(smali_file).map_err(Error::Io)
             }
         }
     }
@@ -42,6 +42,8 @@ fn require<T>(value: Option<T>, flag: &str, patch_type: PatchType) -> Result<T> 
     })
 }
 
+/// Mirrors the `patch` CLI one argument per flag, so it takes many.
+#[allow(clippy::too_many_arguments)]
 pub fn run(
     input: &str,
     output: &str,
@@ -131,7 +133,7 @@ pub fn run(
     }
 
     let _edits = apk.edits()?;
-    write_output(&mut apk, input, output, sig_dir.as_deref(), no_sign)
+    write_output(&mut apk, input, output, sig_dir, no_sign)
 }
 
 #[allow(dead_code)]
@@ -213,7 +215,7 @@ fn replace_text_global_inline(
             old
         );
         if input_apk != output_apk {
-            fs::copy(input_apk, output_apk).map_err(|e| Error::Io(e))?;
+            fs::copy(input_apk, output_apk).map_err(Error::Io)?;
         }
         return Ok(());
     }
@@ -227,7 +229,7 @@ fn replace_text_global_inline(
         .map(|n| n.get())
         .unwrap_or(1)
         .clamp(1, candidate_classes.len());
-    let chunk_size = (candidate_classes.len() + num_threads - 1) / num_threads;
+    let chunk_size = candidate_classes.len().div_ceil(num_threads);
     let chunks: Vec<Vec<String>> = candidate_classes
         .chunks(chunk_size)
         .map(|c| c.to_vec())
@@ -242,7 +244,7 @@ fn replace_text_global_inline(
                 let new = new.to_string();
                 thread::spawn(move || -> Result<Vec<(String, String)>> {
                     let file = File::open(&input_apk)
-                        .map_err(|e| Error::Io(e))?;
+                        .map_err(Error::Io)?;
                     let mut apk = Apk::from_file(file)
                         .map_err(|e| Error::Other(format!("Failed to open APK: {e}")))?;
                     let mut out = Vec::with_capacity(chunk.len());
@@ -303,7 +305,7 @@ fn replace_text_global_inline(
             old
         );
         if input_apk != output_apk {
-            fs::copy(input_apk, output_apk).map_err(|e| Error::Io(e))?;
+            fs::copy(input_apk, output_apk).map_err(Error::Io)?;
         }
         return Ok(());
     }
@@ -414,7 +416,7 @@ pub(crate) fn apply_replace_text_global(
         .map(|n| n.get())
         .unwrap_or(1)
         .clamp(1, candidate_classes.len());
-    let chunk_size = (candidate_classes.len() + num_threads - 1) / num_threads;
+    let chunk_size = candidate_classes.len().div_ceil(num_threads);
     let chunks: Vec<Vec<String>> = candidate_classes
         .chunks(chunk_size)
         .map(|c| c.to_vec())
@@ -429,7 +431,7 @@ pub(crate) fn apply_replace_text_global(
                 let new = new.to_string();
                 thread::spawn(move || -> Result<Vec<(String, String)>> {
                     let file = File::open(&input_path)
-                        .map_err(|e| Error::Io(e))?;
+                        .map_err(Error::Io)?;
                     let mut apk = Apk::from_file(file)
                         .map_err(|e| Error::Other(format!("Failed to open APK: {e}")))?;
                     let mut out = Vec::with_capacity(chunk.len());

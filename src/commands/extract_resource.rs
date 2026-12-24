@@ -29,7 +29,7 @@ pub fn run(input: &str, pattern: &str, output_dir: &str) -> Result<()> {
         return Ok(());
     }
 
-    fs::create_dir_all(output_dir).map_err(|e| crate::error::Error::Io(e))?;
+    fs::create_dir_all(output_dir).map_err(crate::error::Error::Io)?;
 
     let mut extracted = 0usize;
     for path in &matches {
@@ -44,12 +44,12 @@ pub fn run(input: &str, pattern: &str, output_dir: &str) -> Result<()> {
         };
 
         if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
+            fs::create_dir_all(parent).map_err(crate::error::Error::Io)?;
         }
 
         let mut out_file = std::fs::File::create(&out_path)
-            .map_err(|e| crate::error::Error::Io(e))?;
-        out_file.write_all(&data).map_err(|e| crate::error::Error::Io(e))?;
+            .map_err(crate::error::Error::Io)?;
+        out_file.write_all(&data).map_err(crate::error::Error::Io)?;
 
         extracted += 1;
         eprintln!("extract-resource: extracted {path} -> {out_path:?}");

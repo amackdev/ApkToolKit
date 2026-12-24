@@ -12,11 +12,11 @@ pub fn run(input: &str, output: &str, smali_dir: &str, sig_dir: Option<&str>) ->
 
     // Collect all .smali files from the directory
     let mut sources = Vec::new();
-    for entry in fs::read_dir(smali_dir).map_err(|e| crate::error::Error::Io(e))? {
-        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+    for entry in fs::read_dir(smali_dir).map_err(crate::error::Error::Io)? {
+        let entry = entry.map_err(crate::error::Error::Io)?;
         let path = entry.path();
         if path.extension().and_then(|e| e.to_str()) == Some("smali") {
-            let smali_text = std::fs::read_to_string(&path).map_err(|e| crate::error::Error::Io(e))?;
+            let smali_text = std::fs::read_to_string(&path).map_err(crate::error::Error::Io)?;
             sources.push(smali_text);
         }
     }

@@ -13,7 +13,7 @@ pub fn run(
 ) -> Result<()> {
     let sig_dir = if no_sign { None } else { sig_dir };
 
-    let data = std::fs::read(input_file).map_err(|e| crate::error::Error::Io(e))?;
+    let data = std::fs::read(input_file).map_err(crate::error::Error::Io)?;
 
     let mut apk = Apk::open(input)?;
     apk.put_entry(entry, data)
