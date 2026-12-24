@@ -29,7 +29,7 @@ pub struct Cli {
     pub quiet: bool,
 
     /// Write output to file instead of stdout.
-    #[arg(short = 'o', long, global = true)]
+    #[arg(short = 'o', long = "output", id = "global_output", global = true)]
     pub output: Option<String>,
 
     /// Print version.

@@ -94,3 +94,18 @@ fn output_flag_writes_stdout_to_a_file_and_quiet_keeps_warnings() {
     let out = atk(dir.path()).args(["-q", "extract-resource", apk.to_str().unwrap(), "nothing", dir.path().join("r").to_str().unwrap()]).assert().success().get_output().clone();
     assert!(String::from_utf8_lossy(&out.stderr).contains("no entries matching"));
 }
+
+#[test]
+fn a_commands_own_output_argument_is_not_the_global_output_flag() {
+    // the global -o shares its name with commands' positional `output`; the two must not be confused (it once truncated the output file)
+    let dir = tempfile::tempdir().unwrap();
+    let apk = dir.path().join("a.apk");
+    make_apk(&apk);
+    let out = dir.path().join("hello.txt");
+    atk(dir.path())
+        .args(["extract-entry", apk.to_str().unwrap(), "assets/hello.txt", out.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicates::str::contains("Extracted"));
+    assert_eq!(std::fs::read(&out).unwrap(), b"hello world, hello world, hello world");
+}
