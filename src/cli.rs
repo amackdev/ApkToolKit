@@ -175,6 +175,17 @@ pub enum Commands {
         output_dir: String,
     },
 
+    /// Merge a split APK set (.apks/.xapk/.apkm/.zip bundle, or a directory of .apk files) into one APK: config splits' native
+    /// libraries, assets and resources are folded into the base, feature splits' code is appended, and the split-required flags are
+    /// removed from the manifest. The result is unsigned; use `verify` on it, then sign.
+    #[command(name = "merge-splits")]
+    MergeSplits {
+        /// Bundle file or directory holding the base APK and its splits.
+        input: String,
+        /// Output APK.
+        output: String,
+    },
+
     /// Check an APK is structurally sound: ZIP CRCs, DEX checksums, DEX/native-library alignment, signature schemes.
     /// Exits non-zero if any check fails; use the global --json for machine-readable output.
     Verify {
@@ -417,7 +428,7 @@ pub enum Commands {
     /// Extract all resources matching a pattern from an APK/JAR.
     /// Example: `extract-resource SystemUI.apk bools ./out/`
     /// extracts res/values/bools.xml, res/values-night/bools.xml, etc.
-    #[command(name = "extract-resource")]
+    #[command(name = "extract-resource", alias = "extract-resource-all")]
     ExtractResource {
         /// Input APK or JAR file.
         input: String,

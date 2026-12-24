@@ -22,6 +22,7 @@ mod put_resource;
 mod put_resource_all;
 mod replace_bytes_global;
 mod sig_info;
+mod merge_splits;
 mod verify;
 mod view;
 
@@ -108,6 +109,7 @@ pub fn run(cmd: Commands, global_opts: &GlobalOpts) -> Result<()> {
         } => extract_entry::run(&input, &entry, &output),
         Commands::ExtractSig { apk, output_dir } => extract_sig::run(&apk, &output_dir),
         Commands::SigInfo { apk } => sig_info::run(&apk),
+        Commands::MergeSplits { input, output } => merge_splits::run(&input, &output, global_opts.json),
         Commands::Verify { apk } => verify::run(&apk, global_opts.json),
         Commands::PutEntry {
             input,

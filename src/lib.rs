@@ -18,6 +18,7 @@ pub mod commands;
 pub mod dexfix;
 pub mod error;
 pub mod fsutil;
+pub mod merge;
 pub mod output;
 pub mod signature;
 pub mod smali;

@@ -25,6 +25,13 @@ pub fn adler32(data: &[u8]) -> u32 {
     (b << 16) | a
 }
 
+/// Whether `name` is a top-level `classes.dex`, `classes2.dex`, ...
+pub fn is_dex_name(name: &str) -> bool {
+    name.strip_prefix("classes")
+        .and_then(|r| r.strip_suffix(".dex"))
+        .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Whether `dex` looks like a DEX file: the magic, a header, and a `file_size` that matches.
 pub fn is_dex(dex: &[u8]) -> bool {
     dex.len() >= HEADER_LEN

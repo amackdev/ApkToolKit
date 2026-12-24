@@ -60,3 +60,33 @@ index 77a4ce9..683486a 100644
      /// The classes, as edited, with an instruction that has the operand `operand` writes, by
      /// descriptor.
      pub fn find(&mut self, operand: &str) -> Result<Vec<String>> {
+diff --git a/core/src/table/read.rs b/core/src/table/read.rs
+index 6cfc4a0..bdc547a 100644
+--- a/core/src/table/read.rs
++++ b/core/src/table/read.rs
+@@ -32,7 +32,12 @@ pub(crate) fn chunk(d: &[u8], at: usize) -> Result<(u16, usize, usize)> {
+     if size < 8 || at + size > d.len() {
+         return Err(Error::resources(format!("bad chunk size at {at:#x}")));
+     }
+-    Ok((u16_at(d, at)?, u16_at(d, at + 2)? as usize, size))
++    let header = u16_at(d, at + 2)? as usize;
++    // the header is part of the chunk: one longer than the chunk would make `size - header` wrap
++    if header < 8 || header > size {
++        return Err(Error::resources(format!("bad chunk header size at {at:#x}")));
++    }
++    Ok((u16_at(d, at)?, header, size))
+ }
+ 
+ pub fn read(d: &[u8]) -> Result<Table> {
+@@ -71,6 +76,11 @@ pub(crate) fn pool(d: &[u8], at: usize) -> Result<StringPool> {
+     let data = at + u32_at(d, at + 20)? as usize;
+     let style_data = at + u32_at(d, at + 24)? as usize;
+     let offsets = at + u16_at(d, at + 2)? as usize;
++    // every string and every style has a 4-byte offset in the chunk: a count that cannot fit is corrupt, and must not be used to
++    // size an allocation (a few forged bytes asked for tens of gigabytes)
++    if count.saturating_add(style_count).saturating_mul(4) > d.len() {
++        return Err(Error::resources("string pool count exceeds the chunk"));
++    }
+     let mut strings = Vec::with_capacity(count);
+     for i in 0..count {
+         let o = data + u32_at(d, offsets + i * 4)? as usize;
