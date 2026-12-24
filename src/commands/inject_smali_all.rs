@@ -2,7 +2,6 @@
 
 use crate::apk::Apk;
 use crate::error::Result;
-use std::io::Write;
 use std::fs;
 
 /// Inject all smali files from `smali_dir` back into an APK/JAR.
@@ -40,21 +39,7 @@ pub fn run(input: &str, output: &str, smali_dir: &str, sig_dir: Option<&str>) ->
 
     let _edits = apk.edits()?;
 
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    let signatures_restored = if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = std::fs::remove_file(&temp_output);
-        true
-    } else {
-        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
-        false
-    };
+    let signatures_restored = crate::output::write_apk(&mut apk, output, sig_dir)?;
 
     if signatures_restored {
         println!("Injected smali classes (signatures restored).");

@@ -17,7 +17,7 @@ use crate::error::Result;
 use crate::smali::Smali;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 
 /// A single patch operation to apply.
 #[derive(Clone, Debug)]
@@ -261,19 +261,10 @@ fn write_output(
     no_sign: bool,
 ) -> Result<()> {
     let _ = no_sign; // sig_dir is already None when no_sign
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = fs::remove_file(&temp_output);
+    let signatures_restored = crate::output::write_apk(apk, output, sig_dir)?;
+    if signatures_restored {
         println!("Multi-patched (signatures restored).");
     } else {
-        fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
         println!("Multi-patched (unsigned, no signatures).");
     }
     println!("Input: {}", input);

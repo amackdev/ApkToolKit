@@ -1,12 +1,11 @@
 //! `ApkToolKit replace-bytes-global` — raw byte find/replace across all DEX entries.
 
 use crate::apk::Apk;
-use crate::error::Result;
-use std::io::Write;
+use crate::error::{Error, Result};
 
 /// Raw byte find/replace across all DEX entries (fast, no smali parsing).
 /// Accepts `0x`-prefixed hex constants (e.g. "0x1fa265a"), raw hex, or UTF-8 text.
-/// Old and new must decode to the same byte length.
+/// Old and new must decode to the same byte length. The DEX header checksum and signature of every edited file are recomputed.
 pub fn run(
     input: &str,
     output: &str,
@@ -15,12 +14,15 @@ pub fn run(
     sig_dir: Option<&str>,
     no_sign: bool,
 ) -> Result<()> {
-    let sig_dir = if no_sign { None } else { sig_dir.as_deref() };
+    let sig_dir = if no_sign { None } else { sig_dir };
 
     let old = try_decode_bytes(old_hex);
     let new = try_decode_bytes(new_hex);
+    if old.is_empty() {
+        return Err(Error::Other("the bytes to replace must not be empty".into()));
+    }
     if old.len() != new.len() {
-        return Err(crate::error::Error::Other(
+        return Err(Error::Other(
             "old and new must have the same length (in bytes)".into(),
         ));
     }
@@ -30,68 +32,69 @@ pub fn run(
 
     for (dex_name, dex_bytes) in &dex_entries {
         let mut modified = dex_bytes.clone();
-        let mut pos = 0;
-        while pos <= modified.len().saturating_sub(old.len()) {
-            if modified[pos..pos + old.len()] == old[..] {
-                modified[pos..pos + old.len()].copy_from_slice(&new[..]);
-                pos += old.len();
-            } else {
-                pos += 1;
-            }
+        if replace_all(&mut modified, &old, &new) == 0 {
+            continue;
         }
-
-        if modified != *dex_bytes {
-            apk.put_entry(dex_name, modified).map_err(|e| {
-                crate::error::Error::Other(format!("Failed to put DEX entry {dex_name}: {e}"))
-            })?;
-        }
+        // the edit invalidated the header's checksum and signature
+        crate::dexfix::fix_header(&mut modified);
+        apk.put_entry(dex_name, modified)
+            .map_err(|e| Error::Other(format!("Failed to put DEX entry {dex_name}: {e}")))?;
     }
 
-    let _edits = apk.edits()?;
-
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    let _signatures_restored = if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = std::fs::remove_file(&temp_output);
-        true
-    } else {
-        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
-        false
-    };
+    apk.edits()?;
+    let signed = crate::output::write_apk(&mut apk, output, sig_dir)?;
 
     println!(
-        "Replaced bytes globally in {} (unsigned, no signatures).",
-        input
+        "Replaced bytes globally in {} ({}).",
+        input,
+        if signed { "signatures restored" } else { "unsigned, no signatures" }
     );
     println!("Output: {}", output);
 
     Ok(())
 }
 
+/// Replace every non-overlapping occurrence of `old` in `data` by `new` (same length). Returns how many were replaced.
+/// `old` must not be empty.
+fn replace_all(data: &mut [u8], old: &[u8], new: &[u8]) -> usize {
+    debug_assert!(!old.is_empty() && old.len() == new.len());
+    let mut count = 0;
+    let mut pos = 0;
+    while let Some(found) = data[pos..].windows(old.len()).position(|w| w == old) {
+        let at = pos + found;
+        data[at..at + old.len()].copy_from_slice(new);
+        pos = at + old.len();
+        count += 1;
+    }
+    count
+}
+
+/// The value of one ASCII hex digit.
+fn hex_digit(b: u8) -> Option<u8> {
+    (b as char).to_digit(16).map(|d| d as u8)
+}
+
+/// Decode a string of ASCII hex digit pairs; `None` if it has anything else or an odd length.
+fn decode_hex_pairs(s: &str) -> Option<Vec<u8>> {
+    let bytes = s.as_bytes();
+    if bytes.is_empty() || bytes.len() % 2 != 0 {
+        return None;
+    }
+    bytes
+        .chunks(2)
+        .map(|pair| Some(hex_digit(pair[0])? << 4 | hex_digit(pair[1])?))
+        .collect()
+}
+
 /// Try to decode input as bytes. Priority:
 /// 1. `0x`-prefixed hex → little-endian bytes
 /// 2. Raw even-length hex → raw bytes
 /// 3. Otherwise → UTF-8 text bytes
-fn try_decode_bytes(s: &str) -> Vec<u8> {
+pub(crate) fn try_decode_bytes(s: &str) -> Vec<u8> {
     if s.starts_with("0x") || s.starts_with("0X") {
         return decode_0x_hex(s).unwrap_or_else(|| s.as_bytes().to_vec());
     }
-    if s.len() % 2 == 0 && !s.is_empty() {
-        if let Some(bytes) = (0..s.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
-            .collect::<Option<Vec<u8>>>()
-        {
-            return bytes;
-        }
-    }
-    s.as_bytes().to_vec()
+    decode_hex_pairs(s).unwrap_or_else(|| s.as_bytes().to_vec())
 }
 
 /// Decode a `0x`-prefixed hex constant into little-endian DEX bytes.
@@ -101,15 +104,70 @@ fn decode_0x_hex(s: &str) -> Option<Vec<u8>> {
         return None;
     }
     let padded = if s.len() % 2 != 0 {
-        format!("0{}", s)
+        format!("0{s}")
     } else {
         s.to_string()
     };
-    let bytes: Vec<u8> = (0..padded.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&padded[i..i + 2], 16).ok())
-        .collect::<Option<Vec<u8>>>()?;
-    let mut le = bytes;
+    let mut le = decode_hex_pairs(&padded)?;
     le.reverse();
     Some(le)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hex_constants_are_little_endian() {
+        assert_eq!(try_decode_bytes("0x1fa265a"), vec![0x5a, 0x26, 0xfa, 0x01]);
+        assert_eq!(try_decode_bytes("0X0102"), vec![0x02, 0x01]);
+        assert_eq!(try_decode_bytes("0xf"), vec![0x0f]);
+    }
+
+    #[test]
+    fn raw_hex_keeps_its_order_and_anything_else_is_text() {
+        assert_eq!(try_decode_bytes("0a0B"), vec![0x0a, 0x0b]);
+        assert_eq!(try_decode_bytes("hello"), b"hello");
+        assert_eq!(try_decode_bytes("abc"), b"abc", "odd length is text");
+        assert_eq!(try_decode_bytes("zz"), b"zz", "even length but not hex is text");
+        assert_eq!(try_decode_bytes("0xzz"), b"0xzz", "a bad constant falls back to its text");
+        assert_eq!(try_decode_bytes(""), b"");
+    }
+
+    #[test]
+    fn non_ascii_text_does_not_panic() {
+        // byte-index slicing used to panic on 'é' (2 bytes) at an odd position
+        for s in ["aéb", "éé", "éa", "日本語", "0xé", "0x日本", "é0x", "\u{1F600}x"] {
+            let _ = try_decode_bytes(s);
+        }
+        assert_eq!(try_decode_bytes("aéb"), "aéb".as_bytes());
+    }
+
+    #[test]
+    fn a_sign_is_not_a_hex_digit() {
+        // u8::from_str_radix accepts a leading '+', so "+f" used to decode as the byte 0x0f
+        assert_eq!(try_decode_bytes("+f"), b"+f");
+    }
+
+    #[test]
+    fn replace_all_replaces_every_occurrence_once() {
+        let mut d = b"abcabcabc".to_vec();
+        assert_eq!(replace_all(&mut d, b"abc", b"xyz"), 3);
+        assert_eq!(d, b"xyzxyzxyz");
+        let mut d = b"aaaa".to_vec();
+        assert_eq!(replace_all(&mut d, b"aa", b"bb"), 2, "matches do not overlap");
+        assert_eq!(d, b"bbbb");
+        let mut d = b"xyz".to_vec();
+        assert_eq!(replace_all(&mut d, b"q", b"r"), 0);
+        assert_eq!(replace_all(&mut d, b"xyzw", b"abcd"), 0, "needle longer than the data");
+        assert_eq!(d, b"xyz");
+    }
+
+    #[test]
+    fn the_replacement_may_contain_the_pattern_without_looping() {
+        let mut d = b"abab".to_vec();
+        assert_eq!(replace_all(&mut d, b"ab", b"aab"[..2].as_ref()), 2);
+        let mut d = b"aXa".to_vec();
+        assert_eq!(replace_all(&mut d, b"a", b"a"), 2, "identical replacement terminates");
+    }
 }

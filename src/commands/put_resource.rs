@@ -2,7 +2,6 @@
 
 use crate::apk::Apk;
 use crate::error::Result;
-use std::io::Write;
 
 pub fn run(
     input: &str,
@@ -24,25 +23,12 @@ pub fn run(
         crate::error::Error::Other(format!("Failed to write APK edits: {e}"))
     })?;
 
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        let _bytes_written = apk.rebuild(&mut out_file).map_err(|e| {
-            crate::error::Error::Rebuild(e.to_string())
-        })?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = std::fs::remove_file(&temp_output);
-    } else {
-        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
-    }
+    let signatures_restored = crate::output::write_apk(&mut apk, output, sig_dir)?;
 
     println!(
-        "Put resource {resource} into {} (unsigned, no signatures).",
-        input
+        "Put resource {resource} into {} ({}).",
+        input,
+        crate::output::signature_note(signatures_restored)
     );
     println!("Output: {}", output);
     Ok(())

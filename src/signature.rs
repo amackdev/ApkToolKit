@@ -5,6 +5,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 use crate::error::Result;
+use crate::fsutil::{sibling_temp, TempFile};
 
 const SIGNING_BLOCK_FILE: &str = "signing-block.bin";
 
@@ -285,22 +286,6 @@ fn insert_signing_block(source_apk: &Path, block: &[u8], output_path: &Path) -> 
     fs::rename(&tmp, output_path).map_err(crate::error::Error::Io)?;
     std::mem::forget(_cleanup);
     Ok(())
-}
-
-/// A path next to `target` for a temporary file, unique to this process and purpose.
-pub(crate) fn sibling_temp(target: &Path, purpose: &str) -> std::path::PathBuf {
-    let mut name = target.as_os_str().to_owned();
-    name.push(format!(".{purpose}-{}.tmp", std::process::id()));
-    std::path::PathBuf::from(name)
-}
-
-/// Removes its file when dropped, unless forgotten: temporary files must not outlive a failed command.
-pub(crate) struct TempFile(pub(crate) std::path::PathBuf);
-
-impl Drop for TempFile {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.0);
-    }
 }
 
 /// META-INF inspection result.

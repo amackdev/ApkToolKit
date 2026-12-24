@@ -10,9 +10,7 @@
 
 use crate::apk::Apk;
 use crate::error::Result;
-use crate::signature;
 use std::fs;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// A minimal, valid empty ZIP archive (just an End-Of-Central-Directory record).
@@ -160,19 +158,10 @@ pub fn run(
 
     let _edits = apk.edits()?;
 
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    if let Some(dir) = sig_dir_ref {
-        signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = fs::remove_file(&temp_output);
+    let signatures_restored = crate::output::write_apk(&mut apk, output, sig_dir_ref)?;
+    if signatures_restored {
         println!("Recompiled (signatures restored).");
     } else {
-        fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
         println!("Recompiled (unsigned, no signatures).");
     }
     println!("Input: {}", input_dir);

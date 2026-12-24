@@ -15,8 +15,10 @@
 pub mod apk;
 pub mod cli;
 pub mod commands;
+pub mod dexfix;
 pub mod error;
 pub mod fsutil;
+pub mod output;
 pub mod signature;
 pub mod smali;
 

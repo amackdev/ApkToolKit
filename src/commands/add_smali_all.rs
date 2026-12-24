@@ -2,7 +2,6 @@
 
 use crate::apk::Apk;
 use crate::error::Result;
-use std::io::Write;
 use crate::smali::{self, Smali};
 use std::fs;
 use std::io::Read;
@@ -172,27 +171,13 @@ pub fn run(input: &str, output: &str, smali_path: &str, sig_dir: Option<&str>) -
 
     let _edits = apk.edits()?;
 
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    let _signatures_restored = if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = std::fs::remove_file(&temp_output);
-        true
-    } else {
-        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
-        false
-    };
+    let signatures_restored = crate::output::write_apk(&mut apk, output, sig_dir)?;
 
     if smali_path.ends_with(".zip") {
         let _ = fs::remove_dir_all(&dir);
     }
 
-    println!("Added smali classes from {} (unsigned/restore as requested).", smali_path);
+    println!("Added smali classes from {} ({}).", smali_path, crate::output::signature_note(signatures_restored));
     println!("Output: {}", output);
 
     Ok(())

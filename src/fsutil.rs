@@ -5,6 +5,7 @@
 //! builds an output path from such a name goes through [`safe_join`].
 
 use crate::error::{Error, Result};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Join `name`, a path from inside an archive or DEX file, onto `base`, refusing anything that could leave `base`.
@@ -48,6 +49,22 @@ pub fn safe_join_or_warn(command: &str, base: &Path, name: &str) -> Option<PathB
             eprintln!("{command}: skipping unsafe entry name, {e}");
             None
         }
+    }
+}
+
+/// A path next to `target` for a temporary file, unique to this process and purpose.
+pub fn sibling_temp(target: &Path, purpose: &str) -> PathBuf {
+    let mut name = target.as_os_str().to_owned();
+    name.push(format!(".{purpose}-{}.tmp", std::process::id()));
+    PathBuf::from(name)
+}
+
+/// Removes its file when dropped, unless forgotten: temporary files must not outlive a failed command.
+pub struct TempFile(pub PathBuf);
+
+impl Drop for TempFile {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
     }
 }
 

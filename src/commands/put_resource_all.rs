@@ -5,7 +5,6 @@
 use crate::apk::Apk;
 use crate::error::Result;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 pub fn run(
@@ -48,19 +47,7 @@ pub fn run(
 
     let _edits = apk.edits()?;
 
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = std::fs::remove_file(&temp_output);
-    } else {
-        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
-    }
+    crate::output::write_apk(&mut apk, output, sig_dir)?;
 
     eprintln!(
         "put-resource-all: put {put_count} entr{} into {output}",

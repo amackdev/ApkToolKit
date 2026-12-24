@@ -12,7 +12,7 @@ use crate::cli::PatchType;
 use crate::error::{Error, Result};
 use crate::smali::Smali;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 
 /// Read the new method body from `--smali-body` or `--smali-file` (`-` = stdin).
 fn read_body(smali_file: Option<&str>, smali_body: Option<&str>) -> Result<String> {
@@ -552,19 +552,10 @@ fn write_output(
     no_sign: bool,
 ) -> Result<()> {
     let _ = no_sign; // sig_dir is already None when no_sign
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = fs::File::create(&temp_output).map_err(|e| Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| Error::Io(e))?;
-    }
-
-    if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = fs::remove_file(&temp_output);
+    let signatures_restored = crate::output::write_apk(apk, output, sig_dir)?;
+    if signatures_restored {
         println!("Patched (signatures restored).");
     } else {
-        fs::rename(&temp_output, output).map_err(|e| Error::Io(e))?;
         println!("Patched (unsigned, no signatures).");
     }
     println!("Input: {}", input);
