@@ -3,6 +3,8 @@
 
 set -e
 
+scripts/fetch-deps.sh
+
 echo "=== Building ApkToolKit (CLI only) ==="
 cargo build --release
 

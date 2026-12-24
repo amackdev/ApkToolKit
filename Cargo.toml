@@ -16,8 +16,9 @@ name = "ApkToolKit"
 path = "src/main.rs"
 
 [dependencies]
-# Reuse apkscope-core from the sibling crate
-apkscope-core = { path = "../apkscope/core" }
+# apkscope-core is not on crates.io: scripts/fetch-deps.sh clones it at a pinned revision into third_party/ and applies
+# third_party/apkscope-core.patch (the few functions ApkToolKit needs on top of it).
+apkscope-core = { path = "third_party/apkscope/core" }
 
 # CLI
 clap = { version = "4.4", features = ["derive"] }
