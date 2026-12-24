@@ -27,6 +27,8 @@ const MAX_APKS: usize = 512;
 pub struct SplitApk {
     pub name: String,
     pub bytes: Vec<u8>,
+    /// Where it was read from, when it is a file of its own (not inside a bundle).
+    pub path: Option<std::path::PathBuf>,
 }
 
 /// What a split's manifest says about the split.
@@ -69,7 +71,7 @@ pub fn read_set(path: &str) -> Result<Vec<SplitApk>> {
         for p in names {
             let size = std::fs::metadata(&p).map_err(Error::Io)?.len();
             take_budget(&mut total, size, &p.display().to_string())?;
-            out.push(SplitApk { name: p.file_name().unwrap_or_default().to_string_lossy().into_owned(), bytes: std::fs::read(&p).map_err(Error::Io)? });
+            out.push(SplitApk { name: p.file_name().unwrap_or_default().to_string_lossy().into_owned(), bytes: std::fs::read(&p).map_err(Error::Io)?, path: Some(p.clone()) });
         }
     } else {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(path).map_err(Error::Io)?)
@@ -87,7 +89,7 @@ pub fn read_set(path: &str) -> Result<Vec<SplitApk>> {
             if bytes.len() as u64 > MAX_APK_BYTES {
                 return Err(Error::Other(format!("{}: larger than the {} byte limit", e.name(), MAX_APK_BYTES)));
             }
-            out.push(SplitApk { name, bytes });
+            out.push(SplitApk { name, bytes, path: None });
         }
     }
     if out.is_empty() {
@@ -562,7 +564,7 @@ mod tests {
     }
 
     fn split(name: &str, bytes: Vec<u8>) -> SplitApk {
-        SplitApk { name: name.into(), bytes }
+        SplitApk { name: name.into(), bytes, path: None }
     }
 
     #[test]
@@ -657,6 +659,35 @@ mod tests {
         std::fs::write(dir.path().join("empty.zip"), apk(&[("readme", vec![1])])).unwrap();
         assert!(read_set(dir.path().join("empty.zip").to_str().unwrap()).is_err());
         assert!(read_set("/nonexistent/path").is_err());
+    }
+
+    /// Opt-in check against a real merged APK: `ATK_MERGED_APK=/path/merged.apk cargo test real_merged -- --ignored`.
+    #[test]
+    #[ignore]
+    fn real_merged_manifest_has_no_split_requirements() {
+        let Ok(path) = std::env::var("ATK_MERGED_APK") else { return };
+        let mut z = zip::ZipArchive::new(std::fs::File::open(path).unwrap()).unwrap();
+        let mut m = Vec::new();
+        z.by_name("AndroidManifest.xml").unwrap().read_to_end(&mut m).unwrap();
+        let doc = xml::read(&m).unwrap();
+        let names = &doc.strings.strings;
+        let mut checked = 0;
+        for n in &doc.nodes {
+            if let Node::Start(s) = n {
+                checked += 1;
+                for a in &s.attrs {
+                    let an = names[a.name as usize].as_str();
+                    assert!(!DROP_ATTRS.contains(&an), "attribute {an} still on <{}>", names[s.name as usize]);
+                    if an == "name" {
+                        if let Some(v) = attr_string(&doc, a) {
+                            assert!(!DROP_META.contains(&v.as_str()), "meta-data {v} still there");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 10, "a real manifest has many elements");
+        assert_eq!(split_info(&m).unwrap(), SplitInfo::default(), "the merged APK is a base");
     }
 
     #[test]

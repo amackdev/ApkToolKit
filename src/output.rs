@@ -18,7 +18,7 @@ pub fn write_apk(apk: &mut Apk, output: &str, sig_dir: Option<&str>) -> Result<b
     let cleanup = TempFile(temp.clone());
     {
         let mut out_file = File::create(&temp).map_err(Error::Io)?;
-        apk.rebuild(&mut out_file).map_err(|e| Error::Rebuild(e.to_string()))?;
+        apk.rebuild(&mut out_file).map_err(|e| Error::Rebuild(error_chain(&e)))?;
         out_file.flush().map_err(Error::Io)?;
     }
     match sig_dir {
@@ -43,4 +43,19 @@ pub fn signature_note(restored: bool) -> &'static str {
     } else {
         "unsigned, no signatures"
     }
+}
+
+/// `e` and everything under it, joined: "cannot write the APK: No space left on device (os error 28)".
+pub fn error_chain(e: &dyn std::error::Error) -> String {
+    let mut out = e.to_string();
+    let mut cur = e.source();
+    while let Some(c) = cur {
+        let part = c.to_string();
+        if !out.ends_with(&part) {
+            out.push_str(": ");
+            out.push_str(&part);
+        }
+        cur = c.source();
+    }
+    out
 }

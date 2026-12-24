@@ -14,12 +14,17 @@ pub fn run(input: &str, output: &str, json: bool) -> Result<()> {
 
     let (puts, stats) = merge::merge(base, &splits)?;
 
-    // the base goes to a temp file so the regular rebuild (stored+aligned dex/so/arsc) writes the result
+    // a base that is a file of its own is opened where it is; one inside a bundle goes to a temp file first
     let out_path = Path::new(output);
     let tmp_in = sibling_temp(out_path, "merge-base");
     let _cleanup = TempFile(tmp_in.clone());
-    std::fs::write(&tmp_in, &base.bytes).map_err(Error::Io)?;
-    let mut apk = Apk::open(&tmp_in)?;
+    let mut apk = match &base.path {
+        Some(p) => Apk::open(p)?,
+        None => {
+            std::fs::write(&tmp_in, &base.bytes).map_err(Error::Io)?;
+            Apk::open(&tmp_in)?
+        }
+    };
     for (name, data) in puts {
         apk.put_entry(&name, data).map_err(|e| Error::Other(format!("Failed to put {name}: {e}")))?;
     }

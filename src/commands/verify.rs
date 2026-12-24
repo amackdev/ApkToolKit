@@ -2,8 +2,8 @@
 //!
 //! Checks, per the problems edited APKs actually run into:
 //! * every entry reads back with a correct CRC-32 (zip integrity);
-//! * every `classes*.dex` has a valid header checksum and SHA-1, is stored uncompressed and is 4-byte aligned
-//!   (Android 11+ refuses to install an APK whose DEX is compressed in a `targetSdk` 30+ app);
+//! * every `classes*.dex` has a valid header checksum and SHA-1, and if stored uncompressed, starts 4-byte aligned (a compressed
+//!   DEX is reported but is not a failure: only `useEmbeddedDex` apps and system JARs need it stored);
 //! * every stored native library is 4096-byte aligned (what zipalign -p produces; needed to map it straight from the APK);
 //! * which signature schemes are present (v1 in META-INF, v2/v3 in the signing block).
 //!
@@ -50,8 +50,13 @@ pub fn verify_apk(apk: &str) -> Result<Vec<Check>> {
             let stored = method == zip::CompressionMethod::Stored;
             let hdr = dex_header_problem(&data);
             add(format!("dex header {name}"), hdr.is_none(), hdr.unwrap_or_else(|| "checksum and SHA-1 valid".into()));
-            add(format!("dex stored {name}"), stored, if stored { "stored".into() } else { "compressed (must be stored)".into() });
-            add(format!("dex aligned {name}"), start % 4 == 0, format!("data at offset {start} (mod 4 = {})", start % 4));
+            if stored {
+                // a stored DEX is mapped straight from the file, so it must start on a 4-byte boundary
+                add(format!("dex aligned {name}"), start % 4 == 0, format!("stored at offset {start} (mod 4 = {})", start % 4));
+            } else {
+                // not an error: ordinary apps install with compressed DEX. It matters only for useEmbeddedDex and system JARs.
+                add(format!("dex storage {name}"), true, "compressed (fine unless the app sets useEmbeddedDex or is a system JAR)".into());
+            }
         } else if name.starts_with("lib/") && name.ends_with(".so") && method == zip::CompressionMethod::Stored {
             add(format!("so aligned {name}"), start % 4096 == 0, format!("data at offset {start} (mod 4096 = {})", start % 4096));
         }

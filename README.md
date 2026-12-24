@@ -170,7 +170,8 @@ ApkToolKit multi-patch SystemUI.apk SystemUI_modded.apk \
 - `extract-libs` — native libraries (.so)
 - `discover-method` / `discover-text` — find classes/methods/text in DEX
 - `extract-sig` / `sig-info` — META-INF signatures
-- `verify` — structural check of an APK (ZIP CRCs, DEX checksum/SHA-1, DEX stored + 4-byte aligned, native libs 4096-aligned, v1/v2/v3 present); exits non-zero on failure, `--json` for machine-readable output
+- `merge-splits` — fold a split APK set (`.apks`/`.xapk`/`.apkm`/`.zip` bundle or a directory of `.apk` files) into one APK: config splits' libs, assets and resources are merged into the base, feature splits' code is appended, and the manifest's split-required flags are removed. Output is unsigned; run `verify`, then sign. Resource values that cannot be moved safely (styled text, resources the base does not define) are skipped and counted in the report.
+- `verify` — structural check of an APK (ZIP CRCs, DEX checksum/SHA-1, stored DEX 4-byte aligned, native libs 4096-aligned, v1/v2/v3 present); exits non-zero on failure, `--json` for machine-readable output
 - `add-smali` / `add-smali-all` — add new smali classes as DEX entries
 - `extract-smali-class` / `extract-smali-all` — dump classes to smali files
 - `inject-smali-class` / `inject-smali-all` — inject edited smali back
