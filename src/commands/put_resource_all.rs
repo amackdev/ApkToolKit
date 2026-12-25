@@ -5,7 +5,6 @@
 use crate::apk::Apk;
 use crate::error::Result;
 use std::fs;
-use std::io::Write;
 use std::path::Path;
 
 pub fn run(
@@ -43,26 +42,14 @@ pub fn run(
         apk.put(entry_path, data.clone())
             .map_err(|e| crate::error::Error::Other(format!("Failed to put {entry_path}: {e}")))?;
         put_count += 1;
-        eprintln!("put-resource-all: put {entry_path}");
+        crate::progress!("put-resource-all: put {entry_path}");
     }
 
     let _edits = apk.edits()?;
 
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
+    crate::output::write_apk(&mut apk, output, sig_dir)?;
 
-    if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = std::fs::remove_file(&temp_output);
-    } else {
-        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    eprintln!(
+    crate::progress!(
         "put-resource-all: put {put_count} entr{} into {output}",
         if put_count == 1 { "y" } else { "ies" }
     );
@@ -76,8 +63,8 @@ fn collect_files(
     root: &Path,
     sources: &mut Vec<(String, Vec<u8>)>,
 ) -> Result<()> {
-    for entry in fs::read_dir(dir).map_err(|e| crate::error::Error::Io(e))? {
-        let entry = entry.map_err(|e| crate::error::Error::Io(e))?;
+    for entry in fs::read_dir(dir).map_err(crate::error::Error::Io)? {
+        let entry = entry.map_err(crate::error::Error::Io)?;
         let path = entry.path();
         if path.is_dir() {
             collect_files(&path, root, sources)?;
@@ -87,7 +74,7 @@ fn collect_files(
                 .unwrap_or(&path)
                 .to_string_lossy()
                 .to_string();
-            let data = fs::read(&path).map_err(|e| crate::error::Error::Io(e))?;
+            let data = fs::read(&path).map_err(crate::error::Error::Io)?;
             sources.push((rel_path, data));
         }
     }

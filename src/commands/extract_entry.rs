@@ -9,7 +9,7 @@ pub fn run(input: &str, entry: &str, output: &str) -> Result<()> {
         crate::error::Error::Other(format!("Entry not found: {entry}"))
     })?;
 
-    std::fs::write(output, &data).map_err(|e| crate::error::Error::Io(e))?;
+    std::fs::write(output, &data).map_err(crate::error::Error::Io)?;
 
     println!("Extracted {entry} from {} -> {}", input, output);
 

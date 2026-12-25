@@ -17,7 +17,7 @@ use crate::error::Result;
 use crate::smali::Smali;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Read;
 
 /// A single patch operation to apply.
 #[derive(Clone, Debug)]
@@ -64,9 +64,7 @@ pub fn run(
     for op in &patches {
         if op.patch_type == PatchType::ReplaceTextGlobal {
             let new = op.payload_b.as_deref().ok_or_else(|| {
-                crate::error::Error::Other(format!(
-                    "replace-text-global requires payload_b (new)"
-                ))
+                crate::error::Error::Other("replace-text-global requires payload_b (new)".to_string())
             })?;
             apply_replace_text_global(&mut apk, input, &op.payload_a, new)?;
         }
@@ -101,7 +99,7 @@ pub fn run(
     }
     let _edits = apk.edits()?;
 
-    write_output(&mut apk, input, output, sig_dir.as_deref(), no_sign)
+    write_output(&mut apk, input, output, sig_dir, no_sign)
 }
 
 /// Parse a `Class#method=payload` spec into a PatchOp.
@@ -147,10 +145,10 @@ fn parse_spec(spec: &str, default_type: PatchType, is_body: bool) -> Result<Patc
         let mut buf = String::new();
         std::io::stdin()
             .read_to_string(&mut buf)
-            .map_err(|e| crate::error::Error::Io(e))?;
+            .map_err(crate::error::Error::Io)?;
         buf
     } else {
-        fs::read_to_string(payload).map_err(|e| crate::error::Error::Io(e))?
+        fs::read_to_string(payload).map_err(crate::error::Error::Io)?
     };
 
     // For two-payload types, payload may contain "a|b" separated by '|'
@@ -261,19 +259,10 @@ fn write_output(
     no_sign: bool,
 ) -> Result<()> {
     let _ = no_sign; // sig_dir is already None when no_sign
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = fs::remove_file(&temp_output);
+    let signatures_restored = crate::output::write_apk(apk, output, sig_dir)?;
+    if signatures_restored {
         println!("Multi-patched (signatures restored).");
     } else {
-        fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
         println!("Multi-patched (unsigned, no signatures).");
     }
     println!("Input: {}", input);

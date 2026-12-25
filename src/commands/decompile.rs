@@ -18,7 +18,7 @@ use crate::apk::Apk;
 use crate::error::Result;
 use crate::signature;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Name of the directory holding raw (undecoded) entries.
 const ORIGINAL_DIR: &str = "original";
@@ -34,7 +34,7 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
     if out.exists() && force {
         let _ = fs::remove_dir_all(&out);
     }
-    fs::create_dir_all(&out).map_err(|e| crate::error::Error::Io(e))?;
+    fs::create_dir_all(&out).map_err(crate::error::Error::Io)?;
 
     // Single Apk handle, reused for everything (no per-class re-open, no per-class DEX re-parse).
     let mut apk = Apk::open(input)?;
@@ -47,10 +47,9 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
 
     if !no_smali && !dex_entries.is_empty() {
         // Phase 2: process each DEX file one-by-one (sequential across DEX files).
-        for dex_index in 0..dex_entries.len() {
-            // Clone the name first, then take the bytes (avoids borrow conflict).
-            let dex_name = dex_entries[dex_index].0.clone();
-            let bytes = std::mem::take(&mut dex_entries[dex_index].1);
+        for (dex_index, entry) in dex_entries.iter_mut().enumerate() {
+            let dex_name = entry.0.clone();
+            let bytes = std::mem::take(&mut entry.1);
 
             let smali_dir = if dex_index == 0 {
                 out.join("smali")
@@ -62,7 +61,7 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
                     .unwrap_or(dex_index + 1);
                 out.join(format!("smali{num}"))
             };
-            fs::create_dir_all(&smali_dir).map_err(|e| crate::error::Error::Io(e))?;
+            fs::create_dir_all(&smali_dir).map_err(crate::error::Error::Io)?;
 
             let doc = Document::new(bytes).map_err(|e| {
                 crate::error::Error::Other(format!("Failed to open DEX {dex_name}: {e}"))
@@ -86,7 +85,7 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
                 .map(|n| n.get())
                 .unwrap_or(1)
                 .clamp(1, class_count);
-            let chunk_size = (class_count + num_threads - 1) / num_threads;
+            let chunk_size = class_count.div_ceil(num_threads);
             let chunks: Vec<Vec<usize>> = (0..class_count)
                 .collect::<Vec<_>>()
                 .chunks(chunk_size)
@@ -126,7 +125,7 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
                     let mut raw_results: Vec<std::result::Result<Vec<(String, String)>, crate::error::Error>> =
                         Vec::with_capacity(handles.len());
                     for h in handles {
-                        raw_results.push(h.join().unwrap());
+                        raw_results.push(h.join().unwrap_or_else(|_| Err(crate::error::Error::Other("a worker thread panicked while reading classes".into()))));
                     }
                     raw_results
                 });
@@ -138,13 +137,15 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
                     Ok(classes) => {
                         for (java_name, smali) in classes {
                             let rel_path = java_name.replace('.', "/");
-                            let smali_path = smali_dir.join(format!("{rel_path}.smali"));
+                            let Some(smali_path) = crate::fsutil::safe_join_or_warn("decompile", &smali_dir, &format!("{rel_path}.smali")) else {
+                                continue;
+                            };
                             if let Some(parent) = smali_path.parent() {
                                 fs::create_dir_all(parent)
-                                    .map_err(|e| crate::error::Error::Io(e))?;
+                                    .map_err(crate::error::Error::Io)?;
                             }
                             fs::write(&smali_path, smali)
-                                .map_err(|e| crate::error::Error::Io(e))?;
+                                .map_err(crate::error::Error::Io)?;
                             smali_count += 1;
                         }
                     }
@@ -201,11 +202,13 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
                 .file(name)
                 .map_err(|e| crate::error::Error::Other(format!("Failed to read {name}: {e}")))?
                 .ok_or_else(|| crate::error::Error::Other(format!("Entry not found: {name}")))?;
-            let dest = out.join(name);
+            let Some(dest) = crate::fsutil::safe_join_or_warn("decompile", &out, name) else {
+                continue;
+            };
             if let Some(parent) = dest.parent() {
-                fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
+                fs::create_dir_all(parent).map_err(crate::error::Error::Io)?;
             }
-            fs::write(&dest, &data).map_err(|e| crate::error::Error::Io(e))?;
+            fs::write(&dest, &data).map_err(crate::error::Error::Io)?;
             resource_count += 1;
             continue;
         }
@@ -242,14 +245,16 @@ pub fn run(input: &str, output_dir: &str, no_smali: bool, force: bool) -> Result
 }
 
 /// Write a raw entry under `out/original/<name>`.
-fn write_raw_entry(out: &PathBuf, name: &str, data: &[u8]) -> Result<()> {
+fn write_raw_entry(out: &Path, name: &str, data: &[u8]) -> Result<()> {
     let original_dir = out.join(ORIGINAL_DIR);
-    fs::create_dir_all(&original_dir).map_err(|e| crate::error::Error::Io(e))?;
-    let dest = original_dir.join(name);
+    fs::create_dir_all(&original_dir).map_err(crate::error::Error::Io)?;
+    let Some(dest) = crate::fsutil::safe_join_or_warn("decompile", &original_dir, name) else {
+        return Ok(());
+    };
     if let Some(parent) = dest.parent() {
-        fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
+        fs::create_dir_all(parent).map_err(crate::error::Error::Io)?;
     }
-    fs::write(&dest, data).map_err(|e| crate::error::Error::Io(e))?;
+    fs::write(&dest, data).map_err(crate::error::Error::Io)?;
     Ok(())
 }
 

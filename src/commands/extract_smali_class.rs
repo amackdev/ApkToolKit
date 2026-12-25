@@ -9,10 +9,10 @@ pub fn run(input: &str, class: &str, output: &str) -> Result<()> {
     let smali = Smali::export(&mut apk, class)?;
 
     if let Some(parent) = std::path::Path::new(output).parent() {
-        std::fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
+        std::fs::create_dir_all(parent).map_err(crate::error::Error::Io)?;
     }
 
-    std::fs::write(output, smali.text()).map_err(|e| crate::error::Error::Io(e))?;
+    std::fs::write(output, smali.text()).map_err(crate::error::Error::Io)?;
 
     println!("Extracted class {class} -> {output}");
     Ok(())

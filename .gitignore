@@ -9,3 +9,4 @@
 *.swo
 ~*
 /ApkToolKit
+/third_party/apkscope/

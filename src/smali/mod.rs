@@ -51,35 +51,35 @@ impl Smali {
     /// (the wrapper lines are added automatically).
     pub fn patch_method(&mut self, method_name: &str, new_body: &str) -> Result<()> {
         self.text = patcher::replace_method_body(&self.text, method_name, new_body)
-            .map_err(|e| crate::error::Error::Other(e))?;
+            .map_err(crate::error::Error::Other)?;
         Ok(())
     }
 
     /// Replace `old` with `new` inside `method_name`'s body only.
     pub fn replace_text(&mut self, method_name: &str, old: &str, new: &str) -> Result<()> {
         self.text = patcher::replace_text_in_method(&self.text, method_name, old, new)
-            .map_err(|e| crate::error::Error::Other(e))?;
+            .map_err(crate::error::Error::Other)?;
         Ok(())
     }
 
     /// Insert `text` after the first line in `method_name` containing `anchor`.
     pub fn insert_after(&mut self, method_name: &str, anchor: &str, text: &str) -> Result<()> {
         self.text = patcher::insert_after_line(&self.text, method_name, anchor, text)
-            .map_err(|e| crate::error::Error::Other(e))?;
+            .map_err(crate::error::Error::Other)?;
         Ok(())
     }
 
     /// Insert `text` before the first line in `method_name` containing `anchor`.
     pub fn insert_before(&mut self, method_name: &str, anchor: &str, text: &str) -> Result<()> {
         self.text = patcher::insert_before_line(&self.text, method_name, anchor, text)
-            .map_err(|e| crate::error::Error::Other(e))?;
+            .map_err(crate::error::Error::Other)?;
         Ok(())
     }
 
     /// Remove all lines in `method_name` whose trimmed content contains `pattern`.
     pub fn remove_lines(&mut self, method_name: &str, pattern: &str) -> Result<()> {
         self.text = patcher::remove_lines_matching(&self.text, method_name, pattern)
-            .map_err(|e| crate::error::Error::Other(e))?;
+            .map_err(crate::error::Error::Other)?;
         Ok(())
     }
 
@@ -89,7 +89,7 @@ impl Smali {
     /// method body without `.method`/`.end method`.
     pub fn append_method(&mut self, method_decl: &str, body: &str) -> Result<()> {
         self.text = patcher::append_method(&self.text, method_decl, body)
-            .map_err(|e| crate::error::Error::Other(e))?;
+            .map_err(crate::error::Error::Other)?;
         Ok(())
     }
 

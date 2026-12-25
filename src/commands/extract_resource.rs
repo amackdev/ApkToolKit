@@ -29,7 +29,7 @@ pub fn run(input: &str, pattern: &str, output_dir: &str) -> Result<()> {
         return Ok(());
     }
 
-    fs::create_dir_all(output_dir).map_err(|e| crate::error::Error::Io(e))?;
+    fs::create_dir_all(output_dir).map_err(crate::error::Error::Io)?;
 
     let mut extracted = 0usize;
     for path in &matches {
@@ -39,21 +39,23 @@ pub fn run(input: &str, pattern: &str, output_dir: &str) -> Result<()> {
             .ok_or_else(|| crate::error::Error::Other(format!("Entry not found: {path}")))?;
 
         // Preserve the directory structure relative to output_dir.
-        let out_path = Path::new(output_dir).join(path);
+        let Some(out_path) = crate::fsutil::safe_join_or_warn("extract-resource", Path::new(output_dir), path) else {
+            continue;
+        };
 
         if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent).map_err(|e| crate::error::Error::Io(e))?;
+            fs::create_dir_all(parent).map_err(crate::error::Error::Io)?;
         }
 
         let mut out_file = std::fs::File::create(&out_path)
-            .map_err(|e| crate::error::Error::Io(e))?;
-        out_file.write_all(&data).map_err(|e| crate::error::Error::Io(e))?;
+            .map_err(crate::error::Error::Io)?;
+        out_file.write_all(&data).map_err(crate::error::Error::Io)?;
 
         extracted += 1;
-        eprintln!("extract-resource: extracted {path} -> {out_path:?}");
+        crate::progress!("extract-resource: extracted {path} -> {out_path:?}");
     }
 
-    eprintln!(
+    crate::progress!(
         "extract-resource: extracted {extracted} entr{} matching '{pattern}' into {output_dir}",
         if extracted == 1 { "y" } else { "ies" }
     );

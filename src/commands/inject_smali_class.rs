@@ -2,7 +2,6 @@
 
 use crate::apk::Apk;
 use crate::error::Result;
-use std::io::Write;
 use crate::smali::Smali;
 
 pub fn run(
@@ -15,32 +14,19 @@ pub fn run(
 ) -> Result<()> {
     let sig_dir = if no_sign { None } else { sig_dir };
 
-    let smali_text = std::fs::read_to_string(smali_file).map_err(|e| crate::error::Error::Io(e))?;
+    let smali_text = std::fs::read_to_string(smali_file).map_err(crate::error::Error::Io)?;
 
     let mut apk = Apk::open(input)?;
     let smali = Smali::from_text(smali_text);
     smali.inject_into(&mut apk, class)?;
     let _edits = apk.edits()?;
 
-    let temp_output = format!("{output}.tmp");
-    {
-        let mut out_file = std::fs::File::create(&temp_output).map_err(|e| crate::error::Error::Io(e))?;
-        apk.rebuild(&mut out_file).map_err(|e| crate::error::Error::Rebuild(e.to_string()))?;
-        out_file.flush().map_err(|e| crate::error::Error::Io(e))?;
-    }
-
-    let _signatures_restored = if let Some(dir) = sig_dir {
-        crate::signature::restore_signatures(&temp_output, dir, output)?;
-        let _ = std::fs::remove_file(&temp_output);
-        true
-    } else {
-        std::fs::rename(&temp_output, output).map_err(|e| crate::error::Error::Io(e))?;
-        false
-    };
+    let signatures_restored = crate::output::write_apk(&mut apk, output, sig_dir)?;
 
     println!(
-        "Injected class {class} into {} (unsigned, no signatures).",
-        input
+        "Injected class {class} into {} ({}).",
+        input,
+        crate::output::signature_note(signatures_restored)
     );
     println!("Output: {}", output);
 

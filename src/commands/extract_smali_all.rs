@@ -21,7 +21,7 @@ pub fn run(input: &str, output_dir: &str) -> Result<usize> {
         .map(|n| n.get())
         .unwrap_or(1)
         .clamp(1, class_names.len());
-    let chunk_size = (class_names.len() + num_threads - 1) / num_threads;
+    let chunk_size = class_names.len().div_ceil(num_threads);
     let chunks: Vec<Vec<String>> = class_names.chunks(chunk_size).map(|c| c.to_vec()).collect();
 
     let handles: Vec<_> = chunks
@@ -30,7 +30,7 @@ pub fn run(input: &str, output_dir: &str) -> Result<usize> {
             let input = input.clone();
             let output_dir = output_dir.clone();
             thread::spawn(move || -> Result<usize> {
-                let file = File::open(&input).map_err(|e| crate::error::Error::Io(e))?;
+                let file = File::open(&input).map_err(crate::error::Error::Io)?;
                 let mut apk = crate::apk::Apk::from_file(file)
                     .map_err(|e| crate::error::Error::Other(format!("Failed to open APK: {e}")))?;
                 let mut count = 0usize;
@@ -38,15 +38,17 @@ pub fn run(input: &str, output_dir: &str) -> Result<usize> {
                     let smali = Smali::export(&mut apk, class_name)?;
 
                     let rel_path = class_name.replace('.', "/");
-                    let smali_path = format!("{output_dir}/{rel_path}.smali");
+                    let Some(smali_path) = crate::fsutil::safe_join_or_warn("extract-smali-all", std::path::Path::new(&output_dir), &format!("{rel_path}.smali")) else {
+                        continue;
+                    };
 
-                    if let Some(parent) = std::path::Path::new(&smali_path).parent() {
+                    if let Some(parent) = smali_path.parent() {
                         std::fs::create_dir_all(parent)
-                            .map_err(|e| crate::error::Error::Io(e))?;
+                            .map_err(crate::error::Error::Io)?;
                     }
 
                     std::fs::write(&smali_path, smali.text())
-                        .map_err(|e| crate::error::Error::Io(e))?;
+                        .map_err(crate::error::Error::Io)?;
                     count += 1;
                 }
                 Ok(count)

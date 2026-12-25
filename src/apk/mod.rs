@@ -18,7 +18,7 @@ pub struct Apk {
 impl Apk {
     /// Open `path` for reading and editing.
     pub fn open<P: AsRef<Path>>(path: P) -> Result<Self> {
-        let file = File::open(path).map_err(|e| crate::error::Error::Io(e))?;
+        let file = File::open(path).map_err(crate::error::Error::Io)?;
         Self::from_file(file)
     }
 
